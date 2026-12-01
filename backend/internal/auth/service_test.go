@@ -29,6 +29,10 @@ func (m *mockMailer) SendPasswordReset(ctx context.Context, toEmail, fullName, t
 	return nil
 }
 
+func (m *mockMailer) SendWorkspaceInvitation(ctx context.Context, toEmail, workspaceName, role, tok string) error {
+	return nil
+}
+
 type mockVerificationRecord struct {
 	id        uuid.UUID
 	userID    uuid.UUID

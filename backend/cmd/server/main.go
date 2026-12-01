@@ -28,12 +28,16 @@ func main() {
 	}
 	ctx := context.Background()
 
-	// 1. Database Connection Pool
+	// 1. Database Connection Pool & Embedded Schema Migrations
 	pool, err := database.NewPool(ctx, cfg.DatabaseURL)
 	if err != nil {
 		log.Fatalf("Fatal: Failed to initialize database: %v", err)
 	}
 	defer pool.Close()
+
+	if err := database.RunMigrations(ctx, pool); err != nil {
+		log.Fatalf("Fatal: Failed to apply database migrations: %v", err)
+	}
 
 	// 2. sqlc Queries Engine
 	queries := db.New(pool)
@@ -47,8 +51,8 @@ func main() {
 	authService := auth.NewService(authRepo, tokenManager, mailSender)
 	authHandler := auth.NewHandler(authService, cfg.CookieSecure)
 
-	workspaceRepo := workspace.NewRepository(queries)
-	workspaceService := workspace.NewService(workspaceRepo)
+	workspaceRepo := workspace.NewRepository(pool, queries)
+	workspaceService := workspace.NewService(workspaceRepo, mailSender)
 	workspaceHandler := workspace.NewHandler(workspaceService)
 
 	// 5. HTTP Router
@@ -106,6 +110,27 @@ func main() {
 			r.Route("/workspaces", func(r chi.Router) {
 				r.Get("/", workspaceHandler.ListWorkspaces)
 				r.Post("/", workspaceHandler.CreateWorkspace)
+				r.Post("/invitations/accept", workspaceHandler.AcceptInvitation)
+
+				// Tenant-Isolated Workspace Routes
+				r.Route("/{workspaceId}", func(r chi.Router) {
+					r.Use(middleware.TenantGuard(workspaceService))
+
+					r.Get("/members", workspaceHandler.ListMembers)
+
+					r.Group(func(r chi.Router) {
+						r.Use(middleware.RequireRoles("owner", "admin"))
+						r.Get("/invitations", workspaceHandler.ListInvitations)
+						r.Post("/invitations", workspaceHandler.CreateInvitation)
+						r.Delete("/invitations/{invitationId}", workspaceHandler.RevokeInvitation)
+						r.Delete("/members/{memberId}", workspaceHandler.RemoveMember)
+					})
+
+					r.Group(func(r chi.Router) {
+						r.Use(middleware.RequireRoles("owner"))
+						r.Put("/members/{memberId}/role", workspaceHandler.UpdateMemberRole)
+					})
+				})
 			})
 		})
 	})

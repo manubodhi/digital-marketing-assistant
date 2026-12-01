@@ -37,6 +37,34 @@ func (q *Queries) AddWorkspaceMember(ctx context.Context, arg AddWorkspaceMember
 	return i, err
 }
 
+const consumeWorkspaceInvitation = `-- name: ConsumeWorkspaceInvitation :one
+UPDATE workspace_invitations
+SET accepted_at = NOW()
+WHERE token_hash = $1
+  AND accepted_at IS NULL
+  AND revoked_at IS NULL
+  AND expires_at > NOW()
+RETURNING id, workspace_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at, created_at
+`
+
+func (q *Queries) ConsumeWorkspaceInvitation(ctx context.Context, tokenHash string) (WorkspaceInvitation, error) {
+	row := q.db.QueryRow(ctx, consumeWorkspaceInvitation, tokenHash)
+	var i WorkspaceInvitation
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Email,
+		&i.Role,
+		&i.TokenHash,
+		&i.InvitedBy,
+		&i.ExpiresAt,
+		&i.AcceptedAt,
+		&i.RevokedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const createWorkspace = `-- name: CreateWorkspace :one
 INSERT INTO workspaces (
     id, name, slug
@@ -62,6 +90,62 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const createWorkspaceInvitation = `-- name: CreateWorkspaceInvitation :one
+INSERT INTO workspace_invitations (
+    id, workspace_id, email, role, token_hash, invited_by, expires_at
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7
+) RETURNING id, workspace_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at, created_at
+`
+
+type CreateWorkspaceInvitationParams struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	Email       string             `json:"email"`
+	Role        string             `json:"role"`
+	TokenHash   string             `json:"token_hash"`
+	InvitedBy   pgtype.UUID        `json:"invited_by"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+}
+
+func (q *Queries) CreateWorkspaceInvitation(ctx context.Context, arg CreateWorkspaceInvitationParams) (WorkspaceInvitation, error) {
+	row := q.db.QueryRow(ctx, createWorkspaceInvitation,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.Email,
+		arg.Role,
+		arg.TokenHash,
+		arg.InvitedBy,
+		arg.ExpiresAt,
+	)
+	var i WorkspaceInvitation
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Email,
+		&i.Role,
+		&i.TokenHash,
+		&i.InvitedBy,
+		&i.ExpiresAt,
+		&i.AcceptedAt,
+		&i.RevokedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getUserEmailByID = `-- name: GetUserEmailByID :one
+SELECT email FROM users
+WHERE id = $1 LIMIT 1
+`
+
+func (q *Queries) GetUserEmailByID(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getUserEmailByID, id)
+	var email string
+	err := row.Scan(&email)
+	return email, err
 }
 
 const getWorkspaceByID = `-- name: GetWorkspaceByID :one
@@ -122,6 +206,98 @@ func (q *Queries) GetWorkspaceMembership(ctx context.Context, arg GetWorkspaceMe
 	return i, err
 }
 
+const getWorkspaceMembershipByEmail = `-- name: GetWorkspaceMembershipByEmail :one
+SELECT wm.workspace_id, wm.user_id, wm.role, wm.joined_at
+FROM workspace_members wm
+JOIN users u ON u.id = wm.user_id
+WHERE wm.workspace_id = $1 AND LOWER(u.email) = LOWER($2)
+LIMIT 1
+`
+
+type GetWorkspaceMembershipByEmailParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	Lower       string      `json:"lower"`
+}
+
+func (q *Queries) GetWorkspaceMembershipByEmail(ctx context.Context, arg GetWorkspaceMembershipByEmailParams) (WorkspaceMember, error) {
+	row := q.db.QueryRow(ctx, getWorkspaceMembershipByEmail, arg.WorkspaceID, arg.Lower)
+	var i WorkspaceMember
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.UserID,
+		&i.Role,
+		&i.JoinedAt,
+	)
+	return i, err
+}
+
+const invalidatePendingWorkspaceInvitations = `-- name: InvalidatePendingWorkspaceInvitations :exec
+UPDATE workspace_invitations
+SET revoked_at = NOW()
+WHERE workspace_id = $1
+  AND LOWER(email) = LOWER($2)
+  AND accepted_at IS NULL
+  AND revoked_at IS NULL
+`
+
+type InvalidatePendingWorkspaceInvitationsParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	Lower       string      `json:"lower"`
+}
+
+func (q *Queries) InvalidatePendingWorkspaceInvitations(ctx context.Context, arg InvalidatePendingWorkspaceInvitationsParams) error {
+	_, err := q.db.Exec(ctx, invalidatePendingWorkspaceInvitations, arg.WorkspaceID, arg.Lower)
+	return err
+}
+
+const listPendingWorkspaceInvitations = `-- name: ListPendingWorkspaceInvitations :many
+SELECT id, workspace_id, email, role, invited_by, expires_at, created_at
+FROM workspace_invitations
+WHERE workspace_id = $1
+  AND accepted_at IS NULL
+  AND revoked_at IS NULL
+  AND expires_at > NOW()
+ORDER BY created_at DESC
+`
+
+type ListPendingWorkspaceInvitationsRow struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	Email       string             `json:"email"`
+	Role        string             `json:"role"`
+	InvitedBy   pgtype.UUID        `json:"invited_by"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) ListPendingWorkspaceInvitations(ctx context.Context, workspaceID pgtype.UUID) ([]ListPendingWorkspaceInvitationsRow, error) {
+	rows, err := q.db.Query(ctx, listPendingWorkspaceInvitations, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPendingWorkspaceInvitationsRow
+	for rows.Next() {
+		var i ListPendingWorkspaceInvitationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Email,
+			&i.Role,
+			&i.InvitedBy,
+			&i.ExpiresAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserWorkspaces = `-- name: ListUserWorkspaces :many
 SELECT w.id, w.name, w.slug, wm.role, w.created_at
 FROM workspaces w
@@ -162,4 +338,117 @@ func (q *Queries) ListUserWorkspaces(ctx context.Context, userID pgtype.UUID) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const listWorkspaceMembers = `-- name: ListWorkspaceMembers :many
+SELECT u.id AS user_id, u.email, u.full_name, wm.role, wm.joined_at
+FROM workspace_members wm
+JOIN users u ON u.id = wm.user_id
+WHERE wm.workspace_id = $1
+ORDER BY
+    CASE wm.role
+        WHEN 'owner' THEN 1
+        WHEN 'admin' THEN 2
+        ELSE 3
+    END,
+    wm.joined_at ASC
+`
+
+type ListWorkspaceMembersRow struct {
+	UserID   pgtype.UUID        `json:"user_id"`
+	Email    string             `json:"email"`
+	FullName string             `json:"full_name"`
+	Role     string             `json:"role"`
+	JoinedAt pgtype.Timestamptz `json:"joined_at"`
+}
+
+func (q *Queries) ListWorkspaceMembers(ctx context.Context, workspaceID pgtype.UUID) ([]ListWorkspaceMembersRow, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceMembers, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWorkspaceMembersRow
+	for rows.Next() {
+		var i ListWorkspaceMembersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Email,
+			&i.FullName,
+			&i.Role,
+			&i.JoinedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const removeWorkspaceMember = `-- name: RemoveWorkspaceMember :execrows
+DELETE FROM workspace_members
+WHERE workspace_id = $1 AND user_id = $2
+`
+
+type RemoveWorkspaceMemberParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+}
+
+func (q *Queries) RemoveWorkspaceMember(ctx context.Context, arg RemoveWorkspaceMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeWorkspaceMember, arg.WorkspaceID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeWorkspaceInvitation = `-- name: RevokeWorkspaceInvitation :execrows
+UPDATE workspace_invitations
+SET revoked_at = NOW()
+WHERE id = $1
+  AND workspace_id = $2
+  AND accepted_at IS NULL
+  AND revoked_at IS NULL
+`
+
+type RevokeWorkspaceInvitationParams struct {
+	ID          pgtype.UUID `json:"id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+func (q *Queries) RevokeWorkspaceInvitation(ctx context.Context, arg RevokeWorkspaceInvitationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeWorkspaceInvitation, arg.ID, arg.WorkspaceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateWorkspaceMemberRole = `-- name: UpdateWorkspaceMemberRole :one
+UPDATE workspace_members
+SET role = $3
+WHERE workspace_id = $1 AND user_id = $2
+RETURNING workspace_id, user_id, role, joined_at
+`
+
+type UpdateWorkspaceMemberRoleParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+	Role        string      `json:"role"`
+}
+
+func (q *Queries) UpdateWorkspaceMemberRole(ctx context.Context, arg UpdateWorkspaceMemberRoleParams) (WorkspaceMember, error) {
+	row := q.db.QueryRow(ctx, updateWorkspaceMemberRole, arg.WorkspaceID, arg.UserID, arg.Role)
+	var i WorkspaceMember
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.UserID,
+		&i.Role,
+		&i.JoinedAt,
+	)
+	return i, err
 }

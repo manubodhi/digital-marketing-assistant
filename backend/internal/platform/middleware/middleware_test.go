@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/token"
 )
@@ -49,20 +50,28 @@ func TestAuthMiddleware_ValidToken(t *testing.T) {
 	}
 }
 
-func TestAuthMiddleware_MissingToken(t *testing.T) {
+func TestAuthMiddleware_MissingAndInvalidToken(t *testing.T) {
 	tm := token.NewTokenManager("test-secret-key-32-bytes-long!!", 15*time.Minute)
 
 	handler := Auth(tm)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
+	// Missing
 	req := httptest.NewRequest("GET", "/protected", nil)
 	rec := httptest.NewRecorder()
-
 	handler.ServeHTTP(rec, req)
-
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("expected status 401, got %d", rec.Code)
+	}
+
+	// Invalid token
+	reqBad := httptest.NewRequest("GET", "/protected", nil)
+	reqBad.Header.Set("Authorization", "Bearer invalid.jwt.token")
+	recBad := httptest.NewRecorder()
+	handler.ServeHTTP(recBad, reqBad)
+	if recBad.Code != http.StatusUnauthorized {
+		t.Errorf("expected status 401 for invalid token, got %d", recBad.Code)
 	}
 }
 
@@ -86,13 +95,11 @@ func TestTenantGuardMiddleware(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	// Case 1: Valid workspace access
+	// Case 1: Valid workspace access via X-Workspace-ID header
 	req := httptest.NewRequest("GET", "/workspace-data", nil)
-	ctx := context.WithValue(req.Context(), UserIDKey, userID)
-	req = req.WithContext(ctx)
+	req = req.WithContext(context.WithValue(req.Context(), UserIDKey, userID))
 	req.Header.Set("X-Workspace-ID", validWS.String())
 	rec := httptest.NewRecorder()
-
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Errorf("expected status 200, got %d", rec.Code)
@@ -100,13 +107,53 @@ func TestTenantGuardMiddleware(t *testing.T) {
 
 	// Case 2: Forbidden workspace access (cross-tenant leak prevention)
 	reqForbidden := httptest.NewRequest("GET", "/workspace-data", nil)
-	ctxForbidden := context.WithValue(reqForbidden.Context(), UserIDKey, userID)
-	reqForbidden = reqForbidden.WithContext(ctxForbidden)
+	reqForbidden = reqForbidden.WithContext(context.WithValue(reqForbidden.Context(), UserIDKey, userID))
 	reqForbidden.Header.Set("X-Workspace-ID", invalidWS.String())
 	recForbidden := httptest.NewRecorder()
-
 	handler.ServeHTTP(recForbidden, reqForbidden)
 	if recForbidden.Code != http.StatusForbidden {
 		t.Errorf("expected status 403, got %d", recForbidden.Code)
+	}
+
+	// Case 3: Header / URL param mismatch rejected
+	r := chi.NewRouter()
+	r.With(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			next.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), UserIDKey, userID)))
+		})
+	}, TenantGuard(verifier)).Get("/workspaces/{workspaceId}/members", func(w http.ResponseWriter, req *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	reqMismatch := httptest.NewRequest("GET", "/workspaces/"+validWS.String()+"/members", nil)
+	reqMismatch.Header.Set("X-Workspace-ID", invalidWS.String())
+	recMismatch := httptest.NewRecorder()
+	r.ServeHTTP(recMismatch, reqMismatch)
+	if recMismatch.Code != http.StatusBadRequest {
+		t.Errorf("expected status 400 on header/URL mismatch, got %d", recMismatch.Code)
+	}
+}
+
+func TestRequireRolesMiddleware(t *testing.T) {
+	handler := RequireRoles("owner", "admin")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	// Admin allowed
+	reqAdmin := httptest.NewRequest("POST", "/invite", nil)
+	reqAdmin = reqAdmin.WithContext(context.WithValue(reqAdmin.Context(), TenantRoleKey, "admin"))
+	recAdmin := httptest.NewRecorder()
+	handler.ServeHTTP(recAdmin, reqAdmin)
+	if recAdmin.Code != http.StatusOK {
+		t.Errorf("expected 200 for admin, got %d", recAdmin.Code)
+	}
+
+	// Member denied
+	reqMember := httptest.NewRequest("POST", "/invite", nil)
+	reqMember = reqMember.WithContext(context.WithValue(reqMember.Context(), TenantRoleKey, "member"))
+	recMember := httptest.NewRecorder()
+	handler.ServeHTTP(recMember, reqMember)
+	if recMember.Code != http.StatusForbidden {
+		t.Errorf("expected 403 for member, got %d", recMember.Code)
 	}
 }
