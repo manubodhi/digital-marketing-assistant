@@ -14,6 +14,7 @@ import (
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/config"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database/db"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/mailer"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/middleware"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/response"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/token"
@@ -39,11 +40,12 @@ func main() {
 
 	// 3. Platform Managers
 	tokenManager := token.NewTokenManager(cfg.JWTSecret, 15*time.Minute)
+	mailSender := mailer.NewLogSender(cfg.FrontendURL)
 
 	// 4. Domain Repositories & Services (Constructor Factory Pattern)
-	authRepo := auth.NewRepository(queries)
-	authService := auth.NewService(authRepo, tokenManager)
-	authHandler := auth.NewHandler(authService)
+	authRepo := auth.NewRepository(pool, queries)
+	authService := auth.NewService(authRepo, tokenManager, mailSender)
+	authHandler := auth.NewHandler(authService, cfg.CookieSecure)
 
 	workspaceRepo := workspace.NewRepository(queries)
 	workspaceService := workspace.NewService(workspaceRepo)
@@ -59,7 +61,7 @@ func main() {
 	r.Use(chimw.Timeout(60 * time.Second))
 
 	r.Use(cors.Handler(cors.Options{
-		AllowedOrigins:   []string{"http://localhost:5173", "http://localhost:3000"},
+		AllowedOrigins:   cfg.CORSAllowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-Workspace-ID"},
 		AllowCredentials: true,
@@ -85,6 +87,16 @@ func main() {
 		r.Route("/auth", func(r chi.Router) {
 			r.Post("/register", authHandler.Register)
 			r.Post("/login", authHandler.Login)
+			r.Post("/refresh", authHandler.Refresh)
+			r.Post("/logout", authHandler.Logout)
+			r.Post("/forgot-password", authHandler.ForgotPassword)
+			r.Post("/reset-password", authHandler.ResetPassword)
+			r.Post("/verify-email", authHandler.VerifyEmail)
+
+			r.Group(func(r chi.Router) {
+				r.Use(middleware.Auth(tokenManager))
+				r.Post("/resend-verification", authHandler.ResendVerification)
+			})
 		})
 
 		// Protected Workspace Routes

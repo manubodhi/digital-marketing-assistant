@@ -3,20 +3,26 @@ package auth
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database/db"
 )
 
 type SQLRepository struct {
+	pool    *pgxpool.Pool
 	queries *db.Queries
 }
 
-func NewRepository(queries *db.Queries) *SQLRepository {
-	return &SQLRepository{queries: queries}
+func NewRepository(pool *pgxpool.Pool, queries *db.Queries) *SQLRepository {
+	return &SQLRepository{
+		pool:    pool,
+		queries: queries,
+	}
 }
 
 func (r *SQLRepository) CreateUser(ctx context.Context, id uuid.UUID, email, passwordHash, fullName string) (*db.User, error) {
@@ -59,4 +65,201 @@ func (r *SQLRepository) GetUserByID(ctx context.Context, id uuid.UUID) (*db.User
 		return nil, err
 	}
 	return &u, nil
+}
+
+func (r *SQLRepository) CreateRefreshSession(
+	ctx context.Context,
+	familyID, tokenID, userID uuid.UUID,
+	tokenHash string,
+	meta SessionMetadata,
+	expiresAt time.Time,
+) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	qtx := r.queries.WithTx(tx)
+
+	_, err = qtx.CreateRefreshTokenFamily(ctx, db.CreateRefreshTokenFamilyParams{
+		ID:         database.UUIDToPgtype(familyID),
+		UserID:     database.UUIDToPgtype(userID),
+		DeviceName: database.TextToPgtype(meta.DeviceName),
+		IpAddress:  database.TextToPgtype(meta.IPAddress),
+		UserAgent:  database.TextToPgtype(meta.UserAgent),
+	})
+	if err != nil {
+		return err
+	}
+
+	_, err = qtx.CreateRefreshToken(ctx, db.CreateRefreshTokenParams{
+		ID:            database.UUIDToPgtype(tokenID),
+		FamilyID:      database.UUIDToPgtype(familyID),
+		UserID:        database.UUIDToPgtype(userID),
+		TokenHash:     tokenHash,
+		ParentTokenID: database.NullUUID(),
+		ExpiresAt:     database.TimestamptzToPgtype(expiresAt),
+	})
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
+}
+
+func (r *SQLRepository) GetRefreshTokenWithFamilyByHash(ctx context.Context, tokenHash string) (*db.GetRefreshTokenWithFamilyByHashRow, error) {
+	row, err := r.queries.GetRefreshTokenWithFamilyByHash(ctx, tokenHash)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &row, nil
+}
+
+func (r *SQLRepository) RotateRefreshToken(
+	ctx context.Context,
+	consumedTokenID, newTokenID, familyID, userID uuid.UUID,
+	newTokenHash string,
+	expiresAt time.Time,
+) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	qtx := r.queries.WithTx(tx)
+
+	rows, err := qtx.ConsumeRefreshToken(ctx, database.UUIDToPgtype(consumedTokenID))
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrTokenReuseDetected
+	}
+
+	_, err = qtx.CreateRefreshToken(ctx, db.CreateRefreshTokenParams{
+		ID:            database.UUIDToPgtype(newTokenID),
+		FamilyID:      database.UUIDToPgtype(familyID),
+		UserID:        database.UUIDToPgtype(userID),
+		TokenHash:     newTokenHash,
+		ParentTokenID: database.UUIDToPgtype(consumedTokenID),
+		ExpiresAt:     database.TimestamptzToPgtype(expiresAt),
+	})
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
+}
+
+func (r *SQLRepository) RevokeTokenFamily(ctx context.Context, familyID uuid.UUID) error {
+	return r.queries.RevokeRefreshTokenFamily(ctx, database.UUIDToPgtype(familyID))
+}
+
+func (r *SQLRepository) IssueVerificationToken(
+	ctx context.Context,
+	tokenID, userID uuid.UUID,
+	tokenHash, tokenType string,
+	expiresAt time.Time,
+) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	qtx := r.queries.WithTx(tx)
+
+	if err := qtx.InvalidateUserVerificationTokens(ctx, db.InvalidateUserVerificationTokensParams{
+		UserID:    database.UUIDToPgtype(userID),
+		TokenType: tokenType,
+	}); err != nil {
+		return err
+	}
+
+	_, err = qtx.CreateAuthVerificationToken(ctx, db.CreateAuthVerificationTokenParams{
+		ID:        database.UUIDToPgtype(tokenID),
+		UserID:    database.UUIDToPgtype(userID),
+		TokenHash: tokenHash,
+		TokenType: tokenType,
+		ExpiresAt: database.TimestamptzToPgtype(expiresAt),
+	})
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
+}
+
+func (r *SQLRepository) CompletePasswordReset(ctx context.Context, tokenHash, newPasswordHash string) (uuid.UUID, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	qtx := r.queries.WithTx(tx)
+
+	vt, err := qtx.ConsumeAuthVerificationToken(ctx, db.ConsumeAuthVerificationTokenParams{
+		TokenHash: tokenHash,
+		TokenType: TokenTypePasswordReset,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, ErrVerificationTokenInvalid
+		}
+		return uuid.Nil, err
+	}
+
+	if err := qtx.UpdateUserPassword(ctx, db.UpdateUserPasswordParams{
+		ID:           vt.UserID,
+		PasswordHash: database.TextToPgtype(newPasswordHash),
+	}); err != nil {
+		return uuid.Nil, err
+	}
+
+	if err := qtx.RevokeAllUserTokenFamilies(ctx, vt.UserID); err != nil {
+		return uuid.Nil, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return uuid.Nil, err
+	}
+
+	return database.PgtypeToUUID(vt.UserID), nil
+}
+
+func (r *SQLRepository) CompleteEmailVerification(ctx context.Context, tokenHash string) (uuid.UUID, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	qtx := r.queries.WithTx(tx)
+
+	vt, err := qtx.ConsumeAuthVerificationToken(ctx, db.ConsumeAuthVerificationTokenParams{
+		TokenHash: tokenHash,
+		TokenType: TokenTypeEmailVerification,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, ErrVerificationTokenInvalid
+		}
+		return uuid.Nil, err
+	}
+
+	if err := qtx.VerifyUserEmail(ctx, vt.UserID); err != nil {
+		return uuid.Nil, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return uuid.Nil, err
+	}
+
+	return database.PgtypeToUUID(vt.UserID), nil
 }

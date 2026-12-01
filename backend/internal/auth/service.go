@@ -5,21 +5,36 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/crypto"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database/db"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/mailer"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/token"
 )
 
+const (
+	TokenTypeEmailVerification = "EMAIL_VERIFICATION"
+	TokenTypePasswordReset     = "PASSWORD_RESET"
+
+	refreshTokenDuration      = 30 * 24 * time.Hour
+	passwordResetDuration     = 15 * time.Minute
+	emailVerificationDuration = 24 * time.Hour
+)
+
 var (
-	ErrUserAlreadyExists  = errors.New("user with this email already exists")
-	ErrInvalidCredentials = errors.New("invalid email or password")
-	ErrPasswordTooShort   = errors.New("password must be at least 8 characters long")
-	ErrPasswordTooLong    = errors.New("password must not exceed 128 characters")
-	ErrInvalidEmail       = errors.New("invalid email address")
-	ErrFullNameRequired   = errors.New("full name is required")
+	ErrUserAlreadyExists        = errors.New("user with this email already exists")
+	ErrInvalidCredentials       = errors.New("invalid email or password")
+	ErrPasswordTooShort         = errors.New("password must be at least 8 characters long")
+	ErrPasswordTooLong          = errors.New("password must not exceed 128 characters")
+	ErrInvalidEmail             = errors.New("invalid email address")
+	ErrFullNameRequired         = errors.New("full name is required")
+	ErrTokenInvalid             = errors.New("refresh token is invalid or expired")
+	ErrTokenReuseDetected       = errors.New("token reuse detected; session family revoked")
+	ErrVerificationTokenInvalid = errors.New("verification or reset token is invalid or expired")
+	ErrAlreadyVerified          = errors.New("email is already verified")
 )
 
 type UserDTO struct {
@@ -35,25 +50,48 @@ type AuthResult struct {
 	User        UserDTO `json:"user"`
 }
 
+type SessionResult struct {
+	Auth             AuthResult
+	RawRefreshToken  string
+	RefreshExpiresAt time.Time
+}
+
+type SessionMetadata struct {
+	DeviceName string
+	IPAddress  string
+	UserAgent  string
+}
+
 type Repository interface {
 	CreateUser(ctx context.Context, id uuid.UUID, email, passwordHash, fullName string) (*db.User, error)
 	GetUserByEmail(ctx context.Context, email string) (*db.User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (*db.User, error)
+
+	CreateRefreshSession(ctx context.Context, familyID, tokenID, userID uuid.UUID, tokenHash string, meta SessionMetadata, expiresAt time.Time) error
+	GetRefreshTokenWithFamilyByHash(ctx context.Context, tokenHash string) (*db.GetRefreshTokenWithFamilyByHashRow, error)
+	RotateRefreshToken(ctx context.Context, consumedTokenID, newTokenID, familyID, userID uuid.UUID, newTokenHash string, expiresAt time.Time) error
+	RevokeTokenFamily(ctx context.Context, familyID uuid.UUID) error
+
+	IssueVerificationToken(ctx context.Context, tokenID, userID uuid.UUID, tokenHash, tokenType string, expiresAt time.Time) error
+	CompletePasswordReset(ctx context.Context, tokenHash, newPasswordHash string) (uuid.UUID, error)
+	CompleteEmailVerification(ctx context.Context, tokenHash string) (uuid.UUID, error)
 }
 
 type Service struct {
 	repo         Repository
 	tokenManager *token.TokenManager
+	mailer       mailer.Sender
 }
 
-func NewService(repo Repository, tokenManager *token.TokenManager) *Service {
+func NewService(repo Repository, tokenManager *token.TokenManager, mailerSender mailer.Sender) *Service {
 	return &Service{
 		repo:         repo,
 		tokenManager: tokenManager,
+		mailer:       mailerSender,
 	}
 }
 
-func (s *Service) Register(ctx context.Context, email, password, fullName string) (*AuthResult, error) {
+func (s *Service) Register(ctx context.Context, email, password, fullName string, meta SessionMetadata) (*SessionResult, error) {
 	email = strings.TrimSpace(strings.ToLower(email))
 	fullName = strings.TrimSpace(fullName)
 
@@ -70,7 +108,6 @@ func (s *Service) Register(ctx context.Context, email, password, fullName string
 		return nil, ErrPasswordTooLong
 	}
 
-	// Check if user already exists
 	existing, err := s.repo.GetUserByEmail(ctx, email)
 	if err != nil {
 		return nil, fmt.Errorf("failed to verify existing user: %w", err)
@@ -79,13 +116,11 @@ func (s *Service) Register(ctx context.Context, email, password, fullName string
 		return nil, ErrUserAlreadyExists
 	}
 
-	// Hash password using Argon2id
 	hashedPassword, err := crypto.HashPassword(password)
 	if err != nil {
 		return nil, fmt.Errorf("failed to hash password: %w", err)
 	}
 
-	// Generate UUIDv7 for sequential index locality
 	userID, err := uuid.NewV7()
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate uuidv7: %w", err)
@@ -99,26 +134,17 @@ func (s *Service) Register(ctx context.Context, email, password, fullName string
 		return nil, fmt.Errorf("failed to create user: %w", err)
 	}
 
-	// Generate Access Token (15m)
-	accessToken, err := s.tokenManager.GenerateAccessToken(userID, email)
-	if err != nil {
-		return nil, fmt.Errorf("failed to generate access token: %w", err)
-	}
+	// Best-effort dispatch of email verification token
+	_ = s.sendVerificationEmail(ctx, userID, user.Email, user.FullName)
 
-	return &AuthResult{
-		AccessToken: accessToken,
-		User: UserDTO{
-			ID:              userID,
-			Email:           user.Email,
-			FullName:        user.FullName,
-			IsEmailVerified: user.IsEmailVerified,
-			TotpEnabled:     user.TotpEnabled,
-		},
-	}, nil
+	return s.issueNewSession(ctx, user, meta)
 }
 
-func (s *Service) Login(ctx context.Context, email, password string) (*AuthResult, error) {
+func (s *Service) Login(ctx context.Context, email, password string, meta SessionMetadata) (*SessionResult, error) {
 	email = strings.TrimSpace(strings.ToLower(email))
+	if email == "" || len(password) == 0 || len(password) > 128 {
+		return nil, ErrInvalidCredentials
+	}
 
 	user, err := s.repo.GetUserByEmail(ctx, email)
 	if err != nil {
@@ -128,12 +154,208 @@ func (s *Service) Login(ctx context.Context, email, password string) (*AuthResul
 		return nil, ErrInvalidCredentials
 	}
 
-	// Constant-time Argon2id comparison
 	valid, err := crypto.ComparePassword(password, user.PasswordHash.String)
 	if err != nil || !valid {
 		return nil, ErrInvalidCredentials
 	}
 
+	return s.issueNewSession(ctx, user, meta)
+}
+
+func (s *Service) RefreshSession(ctx context.Context, rawRefreshToken string) (*SessionResult, error) {
+	if strings.TrimSpace(rawRefreshToken) == "" {
+		return nil, ErrTokenInvalid
+	}
+
+	hash := token.HashToken(rawRefreshToken)
+	row, err := s.repo.GetRefreshTokenWithFamilyByHash(ctx, hash)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch refresh token: %w", err)
+	}
+	if row == nil {
+		return nil, ErrTokenInvalid
+	}
+
+	familyID := database.PgtypeToUUID(row.FamilyID)
+	userID := database.PgtypeToUUID(row.UserID)
+	consumedID := database.PgtypeToUUID(row.ID)
+
+	if row.FamilyIsRevoked {
+		return nil, ErrTokenInvalid
+	}
+
+	// RFC 6819 Reuse Detection: presenting an already-consumed refresh token revokes the entire family.
+	if row.IsConsumed {
+		_ = s.repo.RevokeTokenFamily(ctx, familyID)
+		return nil, ErrTokenReuseDetected
+	}
+
+	if !row.ExpiresAt.Valid || row.ExpiresAt.Time.Before(time.Now().UTC()) {
+		return nil, ErrTokenInvalid
+	}
+
+	newRawToken, newTokenHash, err := token.GenerateOpaqueToken()
+	if err != nil {
+		return nil, err
+	}
+	newTokenID, err := uuid.NewV7()
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate token id: %w", err)
+	}
+	newExpiresAt := time.Now().UTC().Add(refreshTokenDuration)
+
+	if err := s.repo.RotateRefreshToken(ctx, consumedID, newTokenID, familyID, userID, newTokenHash, newExpiresAt); err != nil {
+		if errors.Is(err, ErrTokenReuseDetected) {
+			_ = s.repo.RevokeTokenFamily(ctx, familyID)
+			return nil, ErrTokenReuseDetected
+		}
+		return nil, fmt.Errorf("failed to rotate refresh token: %w", err)
+	}
+
+	user, err := s.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load user: %w", err)
+	}
+	if user == nil {
+		return nil, ErrTokenInvalid
+	}
+
+	accessToken, err := s.tokenManager.GenerateAccessToken(userID, user.Email)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate access token: %w", err)
+	}
+
+	return &SessionResult{
+		Auth: AuthResult{
+			AccessToken: accessToken,
+			User:        mapUserDTO(user),
+		},
+		RawRefreshToken:  newRawToken,
+		RefreshExpiresAt: newExpiresAt,
+	}, nil
+}
+
+func (s *Service) Logout(ctx context.Context, rawRefreshToken string) error {
+	if strings.TrimSpace(rawRefreshToken) == "" {
+		return nil
+	}
+
+	row, err := s.repo.GetRefreshTokenWithFamilyByHash(ctx, token.HashToken(rawRefreshToken))
+	if err != nil || row == nil {
+		return err
+	}
+
+	return s.repo.RevokeTokenFamily(ctx, database.PgtypeToUUID(row.FamilyID))
+}
+
+func (s *Service) ForgotPassword(ctx context.Context, email string) error {
+	email = strings.TrimSpace(strings.ToLower(email))
+	if email == "" || !strings.Contains(email, "@") {
+		return ErrInvalidEmail
+	}
+
+	user, err := s.repo.GetUserByEmail(ctx, email)
+	if err != nil {
+		return fmt.Errorf("failed to look up user: %w", err)
+	}
+	// Never reveal whether email exists
+	if user == nil {
+		return nil
+	}
+
+	rawToken, tokenHash, err := token.GenerateOpaqueToken()
+	if err != nil {
+		return err
+	}
+	tokenID, err := uuid.NewV7()
+	if err != nil {
+		return err
+	}
+
+	expiresAt := time.Now().UTC().Add(passwordResetDuration)
+	if err := s.repo.IssueVerificationToken(
+		ctx,
+		tokenID,
+		database.PgtypeToUUID(user.ID),
+		tokenHash,
+		TokenTypePasswordReset,
+		expiresAt,
+	); err != nil {
+		return fmt.Errorf("failed to issue reset token: %w", err)
+	}
+
+	if s.mailer != nil {
+		return s.mailer.SendPasswordReset(ctx, user.Email, user.FullName, rawToken)
+	}
+	return nil
+}
+
+func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword string) error {
+	if strings.TrimSpace(rawToken) == "" {
+		return ErrVerificationTokenInvalid
+	}
+	if len(newPassword) < 8 {
+		return ErrPasswordTooShort
+	}
+	if len(newPassword) > 128 {
+		return ErrPasswordTooLong
+	}
+
+	hashedPassword, err := crypto.HashPassword(newPassword)
+	if err != nil {
+		return fmt.Errorf("failed to hash password: %w", err)
+	}
+
+	_, err = s.repo.CompletePasswordReset(ctx, token.HashToken(rawToken), hashedPassword)
+	return err
+}
+
+func (s *Service) VerifyEmail(ctx context.Context, rawToken string) error {
+	if strings.TrimSpace(rawToken) == "" {
+		return ErrVerificationTokenInvalid
+	}
+
+	_, err := s.repo.CompleteEmailVerification(ctx, token.HashToken(rawToken))
+	return err
+}
+
+func (s *Service) ResendVerification(ctx context.Context, userID uuid.UUID) error {
+	user, err := s.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("failed to load user: %w", err)
+	}
+	if user == nil {
+		return ErrInvalidCredentials
+	}
+	if user.IsEmailVerified {
+		return ErrAlreadyVerified
+	}
+
+	return s.sendVerificationEmail(ctx, userID, user.Email, user.FullName)
+}
+
+func (s *Service) sendVerificationEmail(ctx context.Context, userID uuid.UUID, email, fullName string) error {
+	rawToken, tokenHash, err := token.GenerateOpaqueToken()
+	if err != nil {
+		return err
+	}
+	tokenID, err := uuid.NewV7()
+	if err != nil {
+		return err
+	}
+
+	expiresAt := time.Now().UTC().Add(emailVerificationDuration)
+	if err := s.repo.IssueVerificationToken(ctx, tokenID, userID, tokenHash, TokenTypeEmailVerification, expiresAt); err != nil {
+		return err
+	}
+
+	if s.mailer != nil {
+		return s.mailer.SendEmailVerification(ctx, email, fullName, rawToken)
+	}
+	return nil
+}
+
+func (s *Service) issueNewSession(ctx context.Context, user *db.User, meta SessionMetadata) (*SessionResult, error) {
 	userID := database.PgtypeToUUID(user.ID)
 
 	accessToken, err := s.tokenManager.GenerateAccessToken(userID, user.Email)
@@ -141,14 +363,40 @@ func (s *Service) Login(ctx context.Context, email, password string) (*AuthResul
 		return nil, fmt.Errorf("failed to generate access token: %w", err)
 	}
 
-	return &AuthResult{
-		AccessToken: accessToken,
-		User: UserDTO{
-			ID:              userID,
-			Email:           user.Email,
-			FullName:        user.FullName,
-			IsEmailVerified: user.IsEmailVerified,
-			TotpEnabled:     user.TotpEnabled,
+	rawRefresh, refreshHash, err := token.GenerateOpaqueToken()
+	if err != nil {
+		return nil, err
+	}
+	familyID, err := uuid.NewV7()
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate family id: %w", err)
+	}
+	tokenID, err := uuid.NewV7()
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate token id: %w", err)
+	}
+	expiresAt := time.Now().UTC().Add(refreshTokenDuration)
+
+	if err := s.repo.CreateRefreshSession(ctx, familyID, tokenID, userID, refreshHash, meta, expiresAt); err != nil {
+		return nil, fmt.Errorf("failed to create refresh session: %w", err)
+	}
+
+	return &SessionResult{
+		Auth: AuthResult{
+			AccessToken: accessToken,
+			User:        mapUserDTO(user),
 		},
+		RawRefreshToken:  rawRefresh,
+		RefreshExpiresAt: expiresAt,
 	}, nil
+}
+
+func mapUserDTO(user *db.User) UserDTO {
+	return UserDTO{
+		ID:              database.PgtypeToUUID(user.ID),
+		Email:           user.Email,
+		FullName:        user.FullName,
+		IsEmailVerified: user.IsEmailVerified,
+		TotpEnabled:     user.TotpEnabled,
+	}
 }
