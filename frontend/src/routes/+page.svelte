@@ -1,6 +1,33 @@
 <script lang="ts">
 	import Button from '$lib/components/ui/Button.svelte';
+	import Skeleton from '$lib/components/ui/Skeleton.svelte';
+	import { authStore } from '$lib/stores/auth.svelte';
+	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { Sparkles, ArrowRight, ShieldCheck, Zap } from 'lucide-svelte';
+
+	let attemptedWorkspaceLoad = false;
+
+	$effect(() => {
+		if (
+			authStore.hasInitialized &&
+			authStore.isAuthenticated &&
+			workspaceStore.workspaces.length === 0 &&
+			!workspaceStore.isLoading &&
+			!attemptedWorkspaceLoad
+		) {
+			attemptedWorkspaceLoad = true;
+			workspaceStore.loadWorkspaces();
+		}
+		if (!authStore.isAuthenticated) {
+			attemptedWorkspaceLoad = false;
+		}
+	});
+
+	let consoleHref = $derived(
+		workspaceStore.currentWorkspace
+			? `/${workspaceStore.currentWorkspace.id}/overview`
+			: '/login'
+	);
 </script>
 
 <main class="flex-1 flex flex-col items-center justify-center p-8 max-w-5xl mx-auto text-center space-y-8">
@@ -18,17 +45,29 @@
 	</p>
 
 	<div class="flex flex-wrap items-center justify-center gap-4 pt-4">
-		<a href="/login">
-			<Button variant="primary" size="lg">
-				<span>Open Console</span>
-				<ArrowRight class="w-4 h-4 ml-1.5" />
-			</Button>
-		</a>
-		<a href="/register">
-			<Button variant="secondary" size="lg">
-				<span>Create Free Account</span>
-			</Button>
-		</a>
+		{#if !authStore.hasInitialized || (authStore.isAuthenticated && workspaceStore.isLoading && !workspaceStore.currentWorkspace)}
+			<Skeleton class="h-11 w-44 rounded-lg" />
+			<Skeleton class="h-11 w-44 rounded-lg" />
+		{:else if authStore.isAuthenticated}
+			<a href={consoleHref}>
+				<Button variant="primary" size="lg">
+					<span>Go to Console</span>
+					<ArrowRight class="w-4 h-4 ml-1.5" />
+				</Button>
+			</a>
+		{:else}
+			<a href="/login">
+				<Button variant="primary" size="lg">
+					<span>Open Console</span>
+					<ArrowRight class="w-4 h-4 ml-1.5" />
+				</Button>
+			</a>
+			<a href="/register">
+				<Button variant="secondary" size="lg">
+					<span>Create Free Account</span>
+				</Button>
+			</a>
+		{/if}
 	</div>
 
 	<div class="grid grid-cols-1 md:grid-cols-3 gap-6 w-full pt-12 border-t border-border/60 text-left">

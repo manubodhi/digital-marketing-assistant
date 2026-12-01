@@ -23,6 +23,7 @@ interface APIEnvelope<T> {
 export class APIClient {
 	private baseUrl: string;
 	private token: string | null = null;
+	private lastAuthData: AuthData | null = null;
 	private workspaceId: string | null = null;
 	private refreshPromise: Promise<AuthData | null> | null = null;
 	private onSessionRefreshed?: (data: AuthData) => void;
@@ -32,8 +33,20 @@ export class APIClient {
 		this.baseUrl = baseUrl;
 	}
 
+	getToken(): string | null {
+		return this.token;
+	}
+
 	setToken(token: string | null) {
 		this.token = token;
+		if (!token || (this.lastAuthData && this.lastAuthData.accessToken !== token)) {
+			this.lastAuthData = null;
+		}
+	}
+
+	syncExternalSession(data: AuthData) {
+		this.token = data.accessToken;
+		this.lastAuthData = data;
 	}
 
 	setWorkspaceId(workspaceId: string | null) {
@@ -66,6 +79,8 @@ export class APIClient {
 			headers['X-Workspace-ID'] = this.workspaceId;
 		}
 
+		const tokenAt401 = this.token;
+
 		const res = await fetch(`${this.baseUrl}${endpoint}`, {
 			...options,
 			credentials: 'include',
@@ -82,7 +97,7 @@ export class APIClient {
 			endpoint === '/auth/verify-email';
 
 		if (res.status === 401 && allowRetry && !isAuthPublicEndpoint) {
-			const refreshed = await this.tryRefreshOnce();
+			const refreshed = await this.tryRefreshOnce(tokenAt401);
 			if (refreshed) {
 				return this.request<T>(endpoint, options, false);
 			}
@@ -106,12 +121,23 @@ export class APIClient {
 		return json.data;
 	}
 
-	async tryRefreshOnce(): Promise<AuthData | null> {
+	async tryRefreshOnce(expectedOldToken?: string | null): Promise<AuthData | null> {
 		if (this.refreshPromise) {
 			return this.refreshPromise;
 		}
 
-		this.refreshPromise = (async () => {
+		const baselineToken = expectedOldToken !== undefined ? expectedOldToken : this.token;
+
+		const executeRefresh = async (): Promise<AuthData | null> => {
+			// Post-lock check: another tab may have already rotated the token & synced via BroadcastChannel
+			if (
+				this.token &&
+				this.token !== baselineToken &&
+				this.lastAuthData?.accessToken === this.token
+			) {
+				return this.lastAuthData;
+			}
+
 			try {
 				const data = await this.request<AuthData>(
 					'/auth/refresh',
@@ -119,11 +145,22 @@ export class APIClient {
 					false
 				);
 				this.token = data.accessToken;
+				this.lastAuthData = data;
 				this.onSessionRefreshed?.(data);
 				return data;
 			} catch {
 				this.token = null;
+				this.lastAuthData = null;
 				return null;
+			}
+		};
+
+		this.refreshPromise = (async () => {
+			try {
+				if (typeof navigator !== 'undefined' && navigator.locks) {
+					return await navigator.locks.request('dma_auth_refresh', executeRefresh);
+				}
+				return await executeRefresh();
 			} finally {
 				this.refreshPromise = null;
 			}

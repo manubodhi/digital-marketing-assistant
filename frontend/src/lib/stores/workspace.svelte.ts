@@ -10,6 +10,8 @@ export class WorkspaceStore {
 
 	hasWorkspaces = $derived<boolean>(this.workspaces.length > 0);
 
+	private loadPromise: Promise<void> | null = null;
+
 	constructor() {
 		// Restore active workspace from localStorage if available
 		if (typeof window !== 'undefined') {
@@ -28,33 +30,42 @@ export class WorkspaceStore {
 	}
 
 	async loadWorkspaces(): Promise<void> {
+		if (this.loadPromise) {
+			return this.loadPromise;
+		}
+
 		this.isLoading = true;
 		this.errorMessage = null;
 
-		try {
-			const list = await apiClient.listWorkspaces();
-			this.workspaces = list;
+		this.loadPromise = (async () => {
+			try {
+				const list = await apiClient.listWorkspaces();
+				this.workspaces = list;
 
-			if (this.workspaces.length === 0) {
-				this.clearSelection();
-				return;
-			}
-
-			// Sync or auto-select first workspace
-			if (this.currentWorkspace) {
-				const refreshed = list.find((w) => w.id === this.currentWorkspace?.id);
-				if (refreshed) {
-					this.selectWorkspace(refreshed.id);
+				if (this.workspaces.length === 0) {
+					this.clearSelection();
 					return;
 				}
-			}
 
-			this.selectWorkspace(this.workspaces[0].id);
-		} catch (err) {
-			this.errorMessage = (err as Error).message;
-		} finally {
-			this.isLoading = false;
-		}
+				// Sync or auto-select first workspace
+				if (this.currentWorkspace) {
+					const refreshed = list.find((w) => w.id === this.currentWorkspace?.id);
+					if (refreshed) {
+						this.selectWorkspace(refreshed.id);
+						return;
+					}
+				}
+
+				this.selectWorkspace(this.workspaces[0].id);
+			} catch (err) {
+				this.errorMessage = (err as Error).message;
+			} finally {
+				this.isLoading = false;
+				this.loadPromise = null;
+			}
+		})();
+
+		return this.loadPromise;
 	}
 
 	selectWorkspace(id: string): boolean {

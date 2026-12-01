@@ -1,13 +1,58 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AuthStore } from './auth.svelte';
-import { apiClient } from '$lib/api/client';
+import { workspaceStore } from './workspace.svelte';
+import { apiClient, type AuthData } from '$lib/api/client';
+
+class MockBroadcastChannel {
+	static channels = new Map<string, Set<MockBroadcastChannel>>();
+	name: string;
+	onmessage: ((event: MessageEvent) => void) | null = null;
+	closed = false;
+
+	constructor(name: string) {
+		this.name = name;
+		if (!MockBroadcastChannel.channels.has(name)) {
+			MockBroadcastChannel.channels.set(name, new Set());
+		}
+		MockBroadcastChannel.channels.get(name)!.add(this);
+	}
+
+	postMessage(data: unknown) {
+		if (this.closed) return;
+		const peers = MockBroadcastChannel.channels.get(this.name);
+		if (!peers) return;
+		for (const peer of peers) {
+			if (peer !== this && !peer.closed && peer.onmessage) {
+				peer.onmessage({ data } as MessageEvent);
+			}
+		}
+	}
+
+	close() {
+		this.closed = true;
+		MockBroadcastChannel.channels.get(this.name)?.delete(this);
+	}
+}
 
 describe('AuthStore (Svelte 5 Runes)', () => {
 	let store: AuthStore;
+	let secondStore: AuthStore | null = null;
 
 	beforeEach(() => {
 		vi.restoreAllMocks();
+		MockBroadcastChannel.channels.clear();
+		vi.stubGlobal('BroadcastChannel', MockBroadcastChannel);
+		apiClient.setToken(null);
+		workspaceStore.clear();
 		store = new AuthStore();
+		secondStore = null;
+	});
+
+	afterEach(() => {
+		store.destroy();
+		secondStore?.destroy();
+		MockBroadcastChannel.channels.clear();
+		vi.unstubAllGlobals();
 	});
 
 	it('should initialize with null session and not authenticated', () => {
@@ -15,6 +60,8 @@ describe('AuthStore (Svelte 5 Runes)', () => {
 		expect(store.accessToken).toBeNull();
 		expect(store.isAuthenticated).toBe(false);
 		expect(store.isLoading).toBe(false);
+		expect(store.hasInitialized).toBe(false);
+		expect(store.isInitializing).toBe(false);
 	});
 
 	it('should successfully login and store access token in memory', async () => {
@@ -36,6 +83,7 @@ describe('AuthStore (Svelte 5 Runes)', () => {
 		expect(store.user?.email).toBe('test@example.com');
 		expect(store.user?.fullName).toBe('Test Marketer');
 		expect(store.accessToken).toBe('mock-jwt-token');
+		expect(apiClient.getToken()).toBe('mock-jwt-token');
 		expect(store.errorMessage).toBeNull();
 	});
 
@@ -50,22 +98,24 @@ describe('AuthStore (Svelte 5 Runes)', () => {
 		expect(store.isLoading).toBe(false);
 	});
 
-	it('should restore session via refresh cookie on initializeSession', async () => {
-		vi.spyOn(apiClient, 'tryRefreshOnce').mockImplementationOnce(async () => {
-			// Simulate the callback registered by AuthStore
-			const data = {
-				accessToken: 'refreshed-jwt',
-				user: {
-					id: 'mock-uuid',
-					email: 'restored@example.com',
-					fullName: 'Restored User',
-					isEmailVerified: false,
-					totpEnabled: false
-				}
-			};
-			await store.login('restored@example.com', 'pw');
-			return data;
-		});
+	it('should restore session via refresh cookie on initializeSession and deduplicate concurrent calls', async () => {
+		let resolveRefresh!: (val: AuthData | null) => void;
+		const tryRefreshSpy = vi.spyOn(apiClient, 'tryRefreshOnce').mockImplementationOnce(
+			() =>
+				new Promise<AuthData | null>((resolve) => {
+					resolveRefresh = resolve;
+				})
+		);
+
+		const p1 = store.initializeSession();
+		const p2 = store.initializeSession();
+
+		expect(store.isInitializing).toBe(true);
+		expect(store.hasInitialized).toBe(false);
+		expect(tryRefreshSpy).toHaveBeenCalledTimes(1);
+		expect(tryRefreshSpy).toHaveBeenCalledWith(null);
+
+		// Simulate session restoration during refresh
 		vi.spyOn(apiClient, 'login').mockResolvedValueOnce({
 			accessToken: 'refreshed-jwt',
 			user: {
@@ -76,11 +126,36 @@ describe('AuthStore (Svelte 5 Runes)', () => {
 				totpEnabled: false
 			}
 		});
+		await store.login('restored@example.com', 'pw');
+		resolveRefresh({
+			accessToken: 'refreshed-jwt',
+			user: {
+				id: 'mock-uuid',
+				email: 'restored@example.com',
+				fullName: 'Restored User',
+				isEmailVerified: false,
+				totpEnabled: false
+			}
+		});
+
+		const [ok1, ok2] = await Promise.all([p1, p2]);
+		expect(ok1).toBe(true);
+		expect(ok2).toBe(true);
+		expect(store.isAuthenticated).toBe(true);
+		expect(store.hasInitialized).toBe(true);
+		expect(store.isInitializing).toBe(false);
+		expect(store.user?.email).toBe('restored@example.com');
+	});
+
+	it('should mark hasInitialized = true and return false when refresh fails on initializeSession', async () => {
+		vi.spyOn(apiClient, 'tryRefreshOnce').mockResolvedValueOnce(null);
 
 		const ok = await store.initializeSession();
-		expect(ok).toBe(true);
-		expect(store.isAuthenticated).toBe(true);
-		expect(store.user?.email).toBe('restored@example.com');
+
+		expect(ok).toBe(false);
+		expect(store.isAuthenticated).toBe(false);
+		expect(store.hasInitialized).toBe(true);
+		expect(store.isInitializing).toBe(false);
 	});
 
 	it('should handle forgotPassword, resetPassword, and verifyEmail', async () => {
@@ -123,5 +198,107 @@ describe('AuthStore (Svelte 5 Runes)', () => {
 		expect(store.isAuthenticated).toBe(false);
 		expect(store.user).toBeNull();
 		expect(store.accessToken).toBeNull();
+	});
+
+	it('should broadcast SESSION_SYNC across two AuthStore instances on login and verifyEmail without re-broadcasting', async () => {
+		secondStore = new AuthStore();
+		const syncSpy = vi.spyOn(apiClient, 'syncExternalSession');
+
+		const loginData: AuthData = {
+			accessToken: 'tab1-jwt',
+			user: {
+				id: 'user-1',
+				email: 'cross@example.com',
+				fullName: 'Cross Tab User',
+				isEmailVerified: false,
+				totpEnabled: false
+			}
+		};
+		vi.spyOn(apiClient, 'login').mockResolvedValueOnce(loginData);
+
+		await store.login('cross@example.com', 'password123');
+
+		// Second tab receives SESSION_SYNC immediately
+		expect(secondStore.isAuthenticated).toBe(true);
+		expect(secondStore.accessToken).toBe('tab1-jwt');
+		expect(secondStore.user?.email).toBe('cross@example.com');
+		expect(secondStore.user?.isEmailVerified).toBe(false);
+		expect(secondStore.hasInitialized).toBe(true);
+		// Called once by tab1 setSession and once by tab2 applyExternalSync (no infinite loop)
+		expect(syncSpy).toHaveBeenCalledTimes(2);
+		expect(syncSpy).toHaveBeenLastCalledWith(loginData);
+
+		// Verify email in tab1 also syncs updated user to tab2
+		vi.spyOn(apiClient, 'verifyEmail').mockResolvedValueOnce({ message: 'Verified' });
+		await store.verifyEmail('verify-tok');
+
+		expect(store.user?.isEmailVerified).toBe(true);
+		expect(secondStore.user?.isEmailVerified).toBe(true);
+	});
+
+	it('should broadcast SESSION_LOGOUT across two AuthStore instances on logout and clear workspaceStore', async () => {
+		secondStore = new AuthStore();
+
+		vi.spyOn(apiClient, 'login').mockResolvedValueOnce({
+			accessToken: 'shared-jwt',
+			user: {
+				id: 'user-1',
+				email: 'cross@example.com',
+				fullName: 'Cross Tab User',
+				isEmailVerified: true,
+				totpEnabled: false
+			}
+		});
+		await store.login('cross@example.com', 'password123');
+
+		workspaceStore.workspaces = [
+			{
+				id: 'ws-1',
+				name: 'Workspace One',
+				slug: 'workspace-one',
+				role: 'owner',
+				createdAt: '2026-01-01T00:00:00Z'
+			}
+		];
+		workspaceStore.selectWorkspace('ws-1');
+		expect(secondStore.isAuthenticated).toBe(true);
+
+		vi.spyOn(apiClient, 'logout').mockResolvedValueOnce({ message: 'Logged out' });
+		await store.logout();
+
+		expect(store.isAuthenticated).toBe(false);
+		expect(secondStore.isAuthenticated).toBe(false);
+		expect(secondStore.user).toBeNull();
+		expect(secondStore.accessToken).toBeNull();
+		expect(apiClient.getToken()).toBeNull();
+		expect(workspaceStore.workspaces).toHaveLength(0);
+		expect(workspaceStore.currentWorkspace).toBeNull();
+	});
+
+	it('should broadcast SESSION_LOGOUT across tabs on resetPassword', async () => {
+		secondStore = new AuthStore();
+
+		vi.spyOn(apiClient, 'login').mockResolvedValueOnce({
+			accessToken: 'shared-jwt',
+			user: {
+				id: 'user-1',
+				email: 'cross@example.com',
+				fullName: 'Cross Tab User',
+				isEmailVerified: true,
+				totpEnabled: false
+			}
+		});
+		await store.login('cross@example.com', 'password123');
+		expect(secondStore.isAuthenticated).toBe(true);
+
+		vi.spyOn(apiClient, 'resetPassword').mockResolvedValueOnce({
+			message: 'Password has been reset successfully.'
+		});
+		await store.resetPassword('reset-tok', 'newPass123!');
+
+		expect(store.isAuthenticated).toBe(false);
+		expect(secondStore.isAuthenticated).toBe(false);
+		expect(secondStore.user).toBeNull();
+		expect(secondStore.accessToken).toBeNull();
 	});
 });
