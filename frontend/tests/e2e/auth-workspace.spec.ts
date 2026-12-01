@@ -1,6 +1,34 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Route } from '@playwright/test';
 
-async function setupMockAPI(page: Page) {
+interface MockAPIController {
+	expireCurrentAccessToken: () => void;
+	getCurrentRefreshToken: () => string | null;
+	getRefreshCallCount: () => number;
+	getReuseDetected: () => boolean;
+}
+
+function corsHeaders(route: Route): Record<string, string> {
+	const origin = route.request().headers()['origin'] ?? 'http://127.0.0.1:4173';
+	return {
+		'Access-Control-Allow-Origin': origin,
+		'Access-Control-Allow-Credentials': 'true',
+		'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+		'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Workspace-ID'
+	};
+}
+
+function extractCookie(cookieHeader: string | undefined, name: string): string | null {
+	if (!cookieHeader) return null;
+	for (const part of cookieHeader.split(';')) {
+		const [k, ...rest] = part.trim().split('=');
+		if (k === name) {
+			return rest.join('=');
+		}
+	}
+	return null;
+}
+
+async function setupMockAPI(context: BrowserContext): Promise<MockAPIController> {
 	const workspaces: Array<{
 		id: string;
 		name: string;
@@ -8,142 +36,252 @@ async function setupMockAPI(page: Page) {
 		role: string;
 		createdAt: string;
 	}> = [];
-	let hasRefreshSession = false;
+	let currentUser = {
+		id: '00000000-0000-7000-8000-000000000001',
+		email: 'jane@agency.com',
+		fullName: 'Jane Doe',
+		isEmailVerified: false,
+		totpEnabled: false
+	};
+	let currentRefreshToken: string | null = null;
+	let currentAccessToken: string | null = null;
+	let rejectAccessTokensBeforeSeq = 0;
+	const usedRefreshTokens = new Set<string>();
+	let tokenSeq = 0;
+	let accessSeq = 0;
+	let refreshInFlight = false;
+	let refreshCallCount = 0;
+	let reuseDetected = false;
 
-	await page.route('**/api/v1/**', async (route) => {
+	const fulfillJson = (
+		route: Route,
+		status: number,
+		body: unknown,
+		extraHeaders: Record<string, string> = {}
+	) =>
+		route.fulfill({
+			status,
+			contentType: 'application/json',
+			headers: { ...corsHeaders(route), ...extraHeaders },
+			body: JSON.stringify(body)
+		});
+
+	await context.route('**/api/v1/**', async (route) => {
 		const url = route.request().url();
 		const method = route.request().method();
 
+		if (method === 'OPTIONS') {
+			return route.fulfill({
+				status: 204,
+				headers: corsHeaders(route)
+			});
+		}
+
 		if (url.endsWith('/auth/register') && method === 'POST') {
 			const body = route.request().postDataJSON();
-			hasRefreshSession = true;
-			return route.fulfill({
-				status: 201,
-				contentType: 'application/json',
-				body: JSON.stringify({
+			tokenSeq += 1;
+			accessSeq += 1;
+			currentRefreshToken = `rt-${tokenSeq}`;
+			currentAccessToken = `mock-jwt-${accessSeq}`;
+			currentUser = {
+				id: '00000000-0000-7000-8000-000000000001',
+				email: body.email,
+				fullName: body.fullName,
+				isEmailVerified: false,
+				totpEnabled: false
+			};
+			return fulfillJson(
+				route,
+				201,
+				{
 					success: true,
 					data: {
-						accessToken: 'mock-jwt-token',
-						user: {
-							id: '00000000-0000-7000-8000-000000000001',
-							email: body.email,
-							fullName: body.fullName,
-							isEmailVerified: false,
-							totpEnabled: false
-						}
+						accessToken: currentAccessToken,
+						user: currentUser
 					}
-				})
-			});
+				},
+				{
+					'Set-Cookie': `refresh_token=${currentRefreshToken}; Path=/; HttpOnly; SameSite=Lax`
+				}
+			);
 		}
 
 		if (url.endsWith('/auth/login') && method === 'POST') {
 			const body = route.request().postDataJSON();
-			hasRefreshSession = true;
-			return route.fulfill({
-				status: 200,
-				contentType: 'application/json',
-				body: JSON.stringify({
+			tokenSeq += 1;
+			accessSeq += 1;
+			currentRefreshToken = `rt-${tokenSeq}`;
+			currentAccessToken = `mock-jwt-${accessSeq}`;
+			currentUser = {
+				id: '00000000-0000-7000-8000-000000000001',
+				email: body.email,
+				fullName: currentUser.fullName || 'Jane Doe',
+				isEmailVerified: true,
+				totpEnabled: false
+			};
+			return fulfillJson(
+				route,
+				200,
+				{
 					success: true,
 					data: {
-						accessToken: 'mock-jwt-token',
-						user: {
-							id: '00000000-0000-7000-8000-000000000001',
-							email: body.email,
-							fullName: 'Jane Doe',
-							isEmailVerified: true,
-							totpEnabled: false
-						}
+						accessToken: currentAccessToken,
+						user: currentUser
 					}
-				})
-			});
+				},
+				{
+					'Set-Cookie': `refresh_token=${currentRefreshToken}; Path=/; HttpOnly; SameSite=Lax`
+				}
+			);
 		}
 
 		if (url.endsWith('/auth/refresh') && method === 'POST') {
-			if (!hasRefreshSession) {
-				return route.fulfill({
-					status: 401,
-					contentType: 'application/json',
-					body: JSON.stringify({
-						success: false,
-						error: { code: 'MISSING_REFRESH_TOKEN', message: 'No session cookie' }
-					})
+			if (!currentRefreshToken) {
+				return fulfillJson(route, 401, {
+					success: false,
+					error: { code: 'MISSING_REFRESH_TOKEN', message: 'No session cookie' }
 				});
 			}
-			return route.fulfill({
-				status: 200,
-				contentType: 'application/json',
-				body: JSON.stringify({
+
+			const cookieToken = extractCookie(route.request().headers()['cookie'], 'refresh_token');
+			if (cookieToken) {
+				if (usedRefreshTokens.has(cookieToken)) {
+					reuseDetected = true;
+					currentRefreshToken = null;
+					currentAccessToken = null;
+					return fulfillJson(route, 401, {
+						success: false,
+						error: {
+							code: 'TOKEN_REVOKED_REUSE_DETECTED',
+							message: 'Refresh token reuse detected; session family revoked'
+						}
+					});
+				}
+				if (cookieToken !== currentRefreshToken) {
+					return fulfillJson(route, 401, {
+						success: false,
+						error: { code: 'INVALID_REFRESH_TOKEN', message: 'Invalid refresh token' }
+					});
+				}
+			}
+
+			if (refreshInFlight) {
+				reuseDetected = true;
+				currentRefreshToken = null;
+				currentAccessToken = null;
+				return fulfillJson(route, 401, {
+					success: false,
+					error: {
+						code: 'TOKEN_REVOKED_REUSE_DETECTED',
+						message: 'Concurrent refresh token reuse detected; session family revoked'
+					}
+				});
+			}
+
+			refreshInFlight = true;
+			const consumedToken = currentRefreshToken;
+			await new Promise((resolve) => setTimeout(resolve, 40));
+
+			usedRefreshTokens.add(consumedToken);
+			tokenSeq += 1;
+			accessSeq += 1;
+			currentRefreshToken = `rt-${tokenSeq}`;
+			currentAccessToken = `mock-jwt-${accessSeq}`;
+			refreshCallCount += 1;
+			refreshInFlight = false;
+
+			return fulfillJson(
+				route,
+				200,
+				{
 					success: true,
 					data: {
-						accessToken: 'refreshed-jwt-token',
-						user: {
-							id: '00000000-0000-7000-8000-000000000001',
-							email: 'jane@agency.com',
-							fullName: 'Jane Doe',
-							isEmailVerified: false,
-							totpEnabled: false
-						}
+						accessToken: currentAccessToken,
+						user: currentUser
 					}
-				})
-			});
+				},
+				{
+					'Set-Cookie': `refresh_token=${currentRefreshToken}; Path=/; HttpOnly; SameSite=Lax`
+				}
+			);
 		}
 
 		if (url.endsWith('/auth/logout') && method === 'POST') {
-			hasRefreshSession = false;
-			return route.fulfill({
-				status: 200,
-				contentType: 'application/json',
-				body: JSON.stringify({
+			if (currentRefreshToken) {
+				usedRefreshTokens.add(currentRefreshToken);
+			}
+			currentRefreshToken = null;
+			currentAccessToken = null;
+			return fulfillJson(
+				route,
+				200,
+				{
 					success: true,
 					data: { message: 'Logged out successfully' }
-				})
-			});
+				},
+				{
+					'Set-Cookie': 'refresh_token=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax'
+				}
+			);
 		}
 
 		if (url.endsWith('/auth/forgot-password') && method === 'POST') {
-			return route.fulfill({
-				status: 200,
-				contentType: 'application/json',
-				body: JSON.stringify({
-					success: true,
-					data: {
-						message: 'If an account exists with that email, a password reset link has been sent.'
-					}
-				})
+			return fulfillJson(route, 200, {
+				success: true,
+				data: {
+					message: 'If an account exists with that email, a password reset link has been sent.'
+				}
 			});
 		}
 
 		if (url.endsWith('/auth/reset-password') && method === 'POST') {
-			hasRefreshSession = false;
-			return route.fulfill({
-				status: 200,
-				contentType: 'application/json',
-				body: JSON.stringify({
+			if (currentRefreshToken) {
+				usedRefreshTokens.add(currentRefreshToken);
+			}
+			currentRefreshToken = null;
+			currentAccessToken = null;
+			return fulfillJson(
+				route,
+				200,
+				{
 					success: true,
 					data: { message: 'Password has been reset successfully. Please sign in again.' }
-				})
-			});
+				},
+				{
+					'Set-Cookie': 'refresh_token=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax'
+				}
+			);
 		}
 
 		if (url.endsWith('/auth/verify-email') && method === 'POST') {
-			return route.fulfill({
-				status: 200,
-				contentType: 'application/json',
-				body: JSON.stringify({
-					success: true,
-					data: { message: 'Email verified successfully' }
-				})
+			currentUser = { ...currentUser, isEmailVerified: true };
+			return fulfillJson(route, 200, {
+				success: true,
+				data: { message: 'Email verified successfully' }
+			});
+		}
+
+		const authHeader = route.request().headers()['authorization'] ?? '';
+		const seqMatch = authHeader.match(/^Bearer mock-jwt-(\d+)$/);
+		const tokenSeqNum = seqMatch ? Number(seqMatch[1]) : 0;
+		if (rejectAccessTokensBeforeSeq > 0 && tokenSeqNum < rejectAccessTokensBeforeSeq) {
+			return fulfillJson(route, 401, {
+				success: false,
+				error: { code: 'UNAUTHORIZED', message: 'Access token expired' }
+			});
+		}
+
+		if (url.endsWith('/auth/resend-verification') && method === 'POST') {
+			return fulfillJson(route, 200, {
+				success: true,
+				data: { message: 'Verification email sent' }
 			});
 		}
 
 		if (url.endsWith('/workspaces') && method === 'GET') {
-			return route.fulfill({
-				status: 200,
-				contentType: 'application/json',
-				body: JSON.stringify({
-					success: true,
-					data: workspaces
-				})
+			return fulfillJson(route, 200, {
+				success: true,
+				data: workspaces
 			});
 		}
 
@@ -157,29 +295,31 @@ async function setupMockAPI(page: Page) {
 				createdAt: '2026-12-01T10:05:00Z'
 			};
 			workspaces.unshift(created);
-			return route.fulfill({
-				status: 201,
-				contentType: 'application/json',
-				body: JSON.stringify({
-					success: true,
-					data: created
-				})
+			return fulfillJson(route, 201, {
+				success: true,
+				data: created
 			});
 		}
 
-		return route.fulfill({
-			status: 404,
-			contentType: 'application/json',
-			body: JSON.stringify({
-				success: false,
-				error: { code: 'NOT_FOUND', message: 'Endpoint not mocked' }
-			})
+		return fulfillJson(route, 404, {
+			success: false,
+			error: { code: 'NOT_FOUND', message: 'Endpoint not mocked' }
 		});
 	});
+
+	return {
+		expireCurrentAccessToken: () => {
+			rejectAccessTokensBeforeSeq = accessSeq + 1;
+		},
+		getCurrentRefreshToken: () => currentRefreshToken,
+		getRefreshCallCount: () => refreshCallCount,
+		getReuseDetected: () => reuseDetected
+	};
 }
 
 test.describe('Milestone 3A & 3B Core Auth, Refresh & Recovery', () => {
-	test('landing page renders styled primary CTA button', async ({ page }) => {
+	test('landing page renders styled primary CTA button', async ({ page, context }) => {
+		await setupMockAPI(context);
 		await page.goto('/');
 		const ctaButton = page.getByRole('button', { name: /Open Console/i });
 		await expect(ctaButton).toBeVisible();
@@ -189,16 +329,17 @@ test.describe('Milestone 3A & 3B Core Auth, Refresh & Recovery', () => {
 		expect(bg).not.toBe('transparent');
 	});
 
-	test('unauthenticated dashboard access redirects to login', async ({ page }) => {
-		await setupMockAPI(page);
+	test('unauthenticated dashboard access redirects to login', async ({ page, context }) => {
+		await setupMockAPI(context);
 		await page.goto('/11111111-1111-7111-8111-111111111111/overview');
 		await expect(page).toHaveURL(/\/login$/);
 	});
 
 	test('register, persist session on reload, inspect opaque popover, switch workspace, toggle theme, and logout/login', async ({
-		page
+		page,
+		context
 	}) => {
-		await setupMockAPI(page);
+		await setupMockAPI(context);
 
 		// 1. Register flow
 		await page.goto('/register');
@@ -256,8 +397,8 @@ test.describe('Milestone 3A & 3B Core Auth, Refresh & Recovery', () => {
 		await expect(page).toHaveURL(/\/overview$/);
 	});
 
-	test('forgot password, reset password, and verify email flows work', async ({ page }) => {
-		await setupMockAPI(page);
+	test('forgot password, reset password, and verify email flows work', async ({ page, context }) => {
+		await setupMockAPI(context);
 
 		// Navigate from Login -> Forgot Password
 		await page.goto('/login');
@@ -278,5 +419,70 @@ test.describe('Milestone 3A & 3B Core Auth, Refresh & Recovery', () => {
 		// Verify Email page with token
 		await page.goto('/verify-email?token=mock-verify-token');
 		await expect(page.getByRole('status')).toContainText(/Email verified successfully/i);
+	});
+
+	test('multi-tab session hydration, concurrent refresh mutex, and cross-tab BroadcastChannel logout', async ({
+		page,
+		context
+	}) => {
+		const mock = await setupMockAPI(context);
+
+		// 1. Register on Tab 1 -> lands on /:workspaceId/overview
+		await page.goto('/register');
+		await page.getByLabel(/Full Name/i).fill('Jane Doe');
+		await page.getByLabel(/Work Email/i).fill('jane@agency.com');
+		await page.getByLabel(/Password/i).fill('password123');
+		await page.getByRole('button', { name: /Create Account/i }).click();
+
+		await expect(page).toHaveURL(/\/overview$/);
+		await expect(page.getByRole('heading', { name: 'Workspace Overview' })).toBeVisible();
+		expect(mock.getCurrentRefreshToken()).toBe('rt-1');
+
+		const match = page.url().match(/\/([0-9a-f-]+)\/overview$/);
+		expect(match).not.toBeNull();
+		const workspaceId = match![1];
+
+		// 2a. New-tab hydration on '/' -> shows "Go to Console" CTA (not "Open Console")
+		const tab2 = await context.newPage();
+		await tab2.goto('/');
+		await expect(tab2.getByRole('button', { name: /Go to Console/i })).toBeVisible();
+		await expect(tab2.getByRole('button', { name: /Open Console/i })).toHaveCount(0);
+		expect(mock.getCurrentRefreshToken()).toBe('rt-2');
+
+		// 2b. Navigating authenticated Tab 2 to '/login' auto-redirects to /:workspaceId/overview
+		await tab2.goto('/login');
+		await expect(tab2).toHaveURL(new RegExp(`/${workspaceId}/overview$`));
+		await expect(tab2.getByRole('heading', { name: 'Workspace Overview' })).toBeVisible();
+
+		// 3a. Concurrent 401 refresh across Tab 1 and Tab 2 (serialized via navigator.locks + BroadcastChannel)
+		const refreshCountBefore401 = mock.getRefreshCallCount();
+		mock.expireCurrentAccessToken();
+
+		await Promise.all([
+			page.getByRole('button', { name: /Resend Verification/i }).click(),
+			tab2.getByRole('button', { name: /Resend Verification/i }).click()
+		]);
+
+		await expect(page.getByRole('status')).toContainText('Verification email sent');
+		await expect(tab2.getByRole('status')).toContainText('Verification email sent');
+		await expect(page).toHaveURL(new RegExp(`/${workspaceId}/overview$`));
+		await expect(tab2).toHaveURL(new RegExp(`/${workspaceId}/overview$`));
+		expect(mock.getReuseDetected()).toBe(false);
+		expect(mock.getRefreshCallCount() - refreshCountBefore401).toBeGreaterThanOrEqual(1);
+		expect(mock.getRefreshCallCount() - refreshCountBefore401).toBeLessThanOrEqual(2);
+
+		// 3b. Concurrent reload across Tab 1 and Tab 2 stays authenticated without reuse revocation
+		await Promise.all([page.reload(), tab2.reload()]);
+		await expect(page).toHaveURL(new RegExp(`/${workspaceId}/overview$`));
+		await expect(tab2).toHaveURL(new RegExp(`/${workspaceId}/overview$`));
+		await expect(page.getByRole('heading', { name: 'Workspace Overview' })).toBeVisible();
+		await expect(tab2.getByRole('heading', { name: 'Workspace Overview' })).toBeVisible();
+		expect(mock.getReuseDetected()).toBe(false);
+
+		// 4. Cross-tab logout via BroadcastChannel('dma_auth'): Sign Out on Tab 1 -> Tab 2 auto-redirects to /login
+		await page.getByRole('button', { name: /Sign Out/i }).click();
+		await expect(page).toHaveURL(/\/login$/);
+		await expect(tab2).toHaveURL(/\/login$/);
+		expect(mock.getCurrentRefreshToken()).toBeNull();
 	});
 });
