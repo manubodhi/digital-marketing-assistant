@@ -1,4 +1,20 @@
-import type { paths } from './types';
+import type { components } from './types';
+
+export type UserDTO = components['schemas']['UserDTO'];
+export type AuthData = components['schemas']['AuthData'];
+export type WorkspaceSummary = components['schemas']['WorkspaceSummary'];
+export type RegisterRequest = components['schemas']['RegisterRequest'];
+export type LoginRequest = components['schemas']['LoginRequest'];
+export type CreateWorkspaceRequest = components['schemas']['CreateWorkspaceRequest'];
+
+interface APIEnvelope<T> {
+	success: boolean;
+	data?: T;
+	error?: {
+		code: string;
+		message: string;
+	};
+}
 
 export class APIClient {
 	private baseUrl: string;
@@ -36,69 +52,48 @@ export class APIClient {
 			headers
 		});
 
-		const json = await res.json();
-
-		if (!res.ok || !json.success) {
-			throw new Error(json.error?.message || `Request failed with status ${res.status}`);
+		let json: APIEnvelope<T> | null = null;
+		const contentType = res.headers.get('content-type') ?? '';
+		if (contentType.includes('application/json')) {
+			try {
+				json = (await res.json()) as APIEnvelope<T>;
+			} catch {
+				json = null;
+			}
 		}
 
-		return json.data as T;
+		if (!res.ok || !json || !json.success || json.data === undefined) {
+			throw new Error(json?.error?.message || `Request failed with status ${res.status}`);
+		}
+
+		return json.data;
 	}
 
-	async register(email: string, password: string, fullName: string) {
-		return this.request<{
-			access_token: string;
-			user: {
-				id: string;
-				email: string;
-				full_name: string;
-				is_email_verified: boolean;
-				totp_enabled: boolean;
-			};
-		}>('/auth/register', {
+	async register(email: string, password: string, fullName: string): Promise<AuthData> {
+		const body: RegisterRequest = { email, password, fullName };
+		return this.request<AuthData>('/auth/register', {
 			method: 'POST',
-			body: JSON.stringify({ email, password, fullName })
+			body: JSON.stringify(body)
 		});
 	}
 
-	async login(email: string, password: string) {
-		return this.request<{
-			access_token: string;
-			user: {
-				id: string;
-				email: string;
-				full_name: string;
-				is_email_verified: boolean;
-				totp_enabled: boolean;
-			};
-		}>('/auth/login', {
+	async login(email: string, password: string): Promise<AuthData> {
+		const body: LoginRequest = { email, password };
+		return this.request<AuthData>('/auth/login', {
 			method: 'POST',
-			body: JSON.stringify({ email, password })
+			body: JSON.stringify(body)
 		});
 	}
 
-	async listWorkspaces() {
-		return this.request<
-			Array<{
-				id: string;
-				name: string;
-				slug: string;
-				role: string;
-				created_at: string;
-			}>
-		>('/workspaces');
+	async listWorkspaces(): Promise<WorkspaceSummary[]> {
+		return this.request<WorkspaceSummary[]>('/workspaces');
 	}
 
-	async createWorkspace(name: string, slug?: string) {
-		return this.request<{
-			id: string;
-			name: string;
-			slug: string;
-			role: string;
-			created_at: string;
-		}>('/workspaces', {
+	async createWorkspace(name: string, slug?: string): Promise<WorkspaceSummary> {
+		const body: CreateWorkspaceRequest = slug ? { name, slug } : { name };
+		return this.request<WorkspaceSummary>('/workspaces', {
 			method: 'POST',
-			body: JSON.stringify({ name, slug: slug || '' })
+			body: JSON.stringify(body)
 		});
 	}
 }

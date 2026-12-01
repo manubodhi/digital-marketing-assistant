@@ -92,8 +92,14 @@ func TestAuthService_Register_InvalidInputs(t *testing.T) {
 
 	ctx := context.Background()
 
+	// Empty full name
+	_, err := svc.Register(ctx, "test@example.com", "securePassword123", "   ")
+	if err != ErrFullNameRequired {
+		t.Errorf("expected ErrFullNameRequired, got %v", err)
+	}
+
 	// Short password
-	_, err := svc.Register(ctx, "test@example.com", "short", "Test User")
+	_, err = svc.Register(ctx, "test@example.com", "short", "Test User")
 	if err != ErrPasswordTooShort {
 		t.Errorf("expected ErrPasswordTooShort, got %v", err)
 	}

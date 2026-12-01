@@ -8,27 +8,30 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/crypto"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database/db"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/token"
 )
 
 var (
-	ErrUserAlreadyExists = errors.New("user with this email already exists")
+	ErrUserAlreadyExists  = errors.New("user with this email already exists")
 	ErrInvalidCredentials = errors.New("invalid email or password")
 	ErrPasswordTooShort   = errors.New("password must be at least 8 characters long")
+	ErrPasswordTooLong    = errors.New("password must not exceed 128 characters")
 	ErrInvalidEmail       = errors.New("invalid email address")
+	ErrFullNameRequired   = errors.New("full name is required")
 )
 
 type UserDTO struct {
 	ID              uuid.UUID `json:"id"`
 	Email           string    `json:"email"`
-	FullName        string    `json:"full_name"`
-	IsEmailVerified bool      `json:"is_email_verified"`
-	TotpEnabled     bool      `json:"totp_enabled"`
+	FullName        string    `json:"fullName"`
+	IsEmailVerified bool      `json:"isEmailVerified"`
+	TotpEnabled     bool      `json:"totpEnabled"`
 }
 
 type AuthResult struct {
-	AccessToken string  `json:"access_token"`
+	AccessToken string  `json:"accessToken"`
 	User        UserDTO `json:"user"`
 }
 
@@ -54,16 +57,25 @@ func (s *Service) Register(ctx context.Context, email, password, fullName string
 	email = strings.TrimSpace(strings.ToLower(email))
 	fullName = strings.TrimSpace(fullName)
 
+	if fullName == "" {
+		return nil, ErrFullNameRequired
+	}
 	if email == "" || !strings.Contains(email, "@") {
 		return nil, ErrInvalidEmail
 	}
 	if len(password) < 8 {
 		return nil, ErrPasswordTooShort
 	}
+	if len(password) > 128 {
+		return nil, ErrPasswordTooLong
+	}
 
 	// Check if user already exists
 	existing, err := s.repo.GetUserByEmail(ctx, email)
-	if err == nil && existing != nil {
+	if err != nil {
+		return nil, fmt.Errorf("failed to verify existing user: %w", err)
+	}
+	if existing != nil {
 		return nil, ErrUserAlreadyExists
 	}
 
@@ -81,6 +93,9 @@ func (s *Service) Register(ctx context.Context, email, password, fullName string
 
 	user, err := s.repo.CreateUser(ctx, userID, email, hashedPassword, fullName)
 	if err != nil {
+		if errors.Is(err, ErrUserAlreadyExists) {
+			return nil, ErrUserAlreadyExists
+		}
 		return nil, fmt.Errorf("failed to create user: %w", err)
 	}
 
@@ -106,11 +121,10 @@ func (s *Service) Login(ctx context.Context, email, password string) (*AuthResul
 	email = strings.TrimSpace(strings.ToLower(email))
 
 	user, err := s.repo.GetUserByEmail(ctx, email)
-	if err != nil || user == nil {
-		return nil, ErrInvalidCredentials
+	if err != nil {
+		return nil, fmt.Errorf("failed to load user: %w", err)
 	}
-
-	if !user.PasswordHash.Valid {
+	if user == nil || !user.PasswordHash.Valid {
 		return nil, ErrInvalidCredentials
 	}
 
@@ -120,7 +134,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (*AuthResul
 		return nil, ErrInvalidCredentials
 	}
 
-	userID := user.ID.Bytes
+	userID := database.PgtypeToUUID(user.ID)
 
 	accessToken, err := s.tokenManager.GenerateAccessToken(userID, user.Email)
 	if err != nil {

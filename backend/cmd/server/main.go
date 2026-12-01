@@ -21,7 +21,10 @@ import (
 )
 
 func main() {
-	cfg := config.Load()
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatalf("Fatal: Invalid configuration: %v", err)
+	}
 	ctx := context.Background()
 
 	// 1. Database Connection Pool
@@ -63,17 +66,21 @@ func main() {
 		MaxAge:           300,
 	}))
 
-	// Health Check
-	r.Get("/api/health", func(w http.ResponseWriter, r *http.Request) {
+	healthHandler := func(w http.ResponseWriter, r *http.Request) {
 		response.JSON(w, http.StatusOK, map[string]interface{}{
 			"status":    "healthy",
 			"timestamp": time.Now().UTC().Format(time.RFC3339),
 			"version":   "0.1.0",
 		})
-	})
+	}
+
+	// Health Check
+	r.Get("/api/health", healthHandler)
 
 	// API v1 Routes
 	r.Route("/api/v1", func(r chi.Router) {
+		r.Get("/health", healthHandler)
+
 		// Public Auth Routes
 		r.Route("/auth", func(r chi.Router) {
 			r.Post("/register", authHandler.Register)

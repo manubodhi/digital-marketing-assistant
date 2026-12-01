@@ -6,15 +6,17 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database/db"
 )
 
 var (
-	ErrWorkspaceNotFound = errors.New("workspace not found")
-	ErrInvalidSlug       = errors.New("invalid workspace slug")
-	ErrUnauthorized      = errors.New("unauthorized to access this workspace")
+	ErrWorkspaceNotFound     = errors.New("workspace not found")
+	ErrWorkspaceNameRequired = errors.New("workspace name is required")
+	ErrInvalidSlug           = errors.New("invalid workspace slug")
+	ErrUnauthorized          = errors.New("unauthorized to access this workspace")
 )
 
 type WorkspaceDTO struct {
@@ -22,7 +24,7 @@ type WorkspaceDTO struct {
 	Name      string    `json:"name"`
 	Slug      string    `json:"slug"`
 	Role      string    `json:"role"`
-	CreatedAt string    `json:"created_at"`
+	CreatedAt string    `json:"createdAt"`
 }
 
 type Repository interface {
@@ -57,7 +59,7 @@ func Slugify(name string) string {
 func (s *Service) CreateWorkspace(ctx context.Context, userID uuid.UUID, name, customSlug string) (*WorkspaceDTO, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return nil, errors.New("workspace name is required")
+		return nil, ErrWorkspaceNameRequired
 	}
 
 	slug := customSlug
@@ -94,7 +96,7 @@ func (s *Service) CreateWorkspace(ctx context.Context, userID uuid.UUID, name, c
 		Name:      ws.Name,
 		Slug:      ws.Slug,
 		Role:      "owner",
-		CreatedAt: ws.CreatedAt.Time.String(),
+		CreatedAt: ws.CreatedAt.Time.UTC().Format(time.RFC3339),
 	}, nil
 }
 
@@ -111,7 +113,7 @@ func (s *Service) ListUserWorkspaces(ctx context.Context, userID uuid.UUID) ([]W
 			Name:      r.Name,
 			Slug:      r.Slug,
 			Role:      r.Role,
-			CreatedAt: r.CreatedAt.Time.String(),
+			CreatedAt: r.CreatedAt.Time.UTC().Format(time.RFC3339),
 		})
 	}
 

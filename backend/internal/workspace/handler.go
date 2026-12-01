@@ -2,11 +2,14 @@ package workspace
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/middleware"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/response"
 )
+
+const maxWorkspaceBodyBytes = 64 << 10 // 64 KB
 
 type CreateWorkspaceRequest struct {
 	Name string `json:"name"`
@@ -28,6 +31,8 @@ func (h *Handler) CreateWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, maxWorkspaceBodyBytes)
+
 	var req CreateWorkspaceRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "Failed to parse request body")
@@ -36,7 +41,11 @@ func (h *Handler) CreateWorkspace(w http.ResponseWriter, r *http.Request) {
 
 	ws, err := h.service.CreateWorkspace(r.Context(), userID, req.Name, req.Slug)
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, "CREATION_FAILED", err.Error())
+		if errors.Is(err, ErrWorkspaceNameRequired) {
+			response.Error(w, http.StatusBadRequest, "VALIDATION_FAILED", err.Error())
+			return
+		}
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create workspace")
 		return
 	}
 

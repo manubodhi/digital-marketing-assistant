@@ -2,10 +2,13 @@ package auth
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/response"
 )
+
+const maxAuthBodyBytes = 64 << 10 // 64 KB
 
 type RegisterRequest struct {
 	Email    string `json:"email"`
@@ -27,6 +30,8 @@ func NewHandler(service *Service) *Handler {
 }
 
 func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+
 	var req RegisterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "Failed to parse request body")
@@ -35,10 +40,10 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.service.Register(r.Context(), req.Email, req.Password, req.FullName)
 	if err != nil {
-		switch err {
-		case ErrUserAlreadyExists:
+		switch {
+		case errors.Is(err, ErrUserAlreadyExists):
 			response.Error(w, http.StatusConflict, "USER_EXISTS", err.Error())
-		case ErrPasswordTooShort, ErrInvalidEmail:
+		case errors.Is(err, ErrFullNameRequired), errors.Is(err, ErrPasswordTooShort), errors.Is(err, ErrPasswordTooLong), errors.Is(err, ErrInvalidEmail):
 			response.Error(w, http.StatusBadRequest, "VALIDATION_FAILED", err.Error())
 		default:
 			response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Registration failed")
@@ -50,6 +55,8 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+
 	var req LoginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "Failed to parse request body")
@@ -58,7 +65,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.service.Login(r.Context(), req.Email, req.Password)
 	if err != nil {
-		if err == ErrInvalidCredentials {
+		if errors.Is(err, ErrInvalidCredentials) {
 			response.Error(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid email or password")
 			return
 		}

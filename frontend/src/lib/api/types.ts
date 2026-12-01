@@ -80,6 +80,7 @@ export interface paths {
                     };
                 };
                 400: components["responses"]["ErrorResponse"];
+                409: components["responses"]["ErrorResponse"];
             };
         };
         delete?: never;
@@ -120,6 +121,7 @@ export interface paths {
                         "application/json": components["schemas"]["AuthResponse"];
                     };
                 };
+                400: components["responses"]["ErrorResponse"];
                 401: components["responses"]["ErrorResponse"];
             };
         };
@@ -272,27 +274,30 @@ export interface components {
             password: string;
         };
         AuthResponse: {
-            success?: boolean;
-            data?: {
-                accessToken?: string;
-                user?: components["schemas"]["UserDTO"];
-            };
+            success: boolean;
+            data: components["schemas"]["AuthData"];
+        };
+        AuthData: {
+            accessToken: string;
+            user: components["schemas"]["UserDTO"];
         };
         UserDTO: {
             /** Format: uuid */
-            id?: string;
-            email?: string;
-            fullName?: string;
-            isEmailVerified?: boolean;
-            totpEnabled?: boolean;
+            id: string;
+            email: string;
+            fullName: string;
+            isEmailVerified: boolean;
+            totpEnabled: boolean;
         };
         WorkspaceSummary: {
             /** Format: uuid */
-            id?: string;
-            name?: string;
-            slug?: string;
+            id: string;
+            name: string;
+            slug: string;
             /** @enum {string} */
-            role?: "owner" | "admin" | "member";
+            role: "owner" | "admin" | "member";
+            /** Format: date-time */
+            createdAt: string;
         };
         CreateWorkspaceRequest: {
             name: string;
@@ -328,10 +333,17 @@ export interface components {
             workspaceId?: string;
             brandName?: string;
             industry?: string;
-            colors?: Record<string, never>;
+            colors?: {
+                primary?: string;
+                secondary?: string;
+                accent?: string;
+            };
             logoUrl?: string;
             brandVoice?: string;
-            fonts?: Record<string, never>;
+            fonts?: {
+                heading?: string;
+                body?: string;
+            };
             /** Format: date-time */
             updatedAt?: string;
         };
