@@ -12,15 +12,24 @@ import (
 
 type Querier interface {
 	AddWorkspaceMember(ctx context.Context, arg AddWorkspaceMemberParams) (WorkspaceMember, error)
+	ConsumeAuthVerificationToken(ctx context.Context, arg ConsumeAuthVerificationTokenParams) (AuthVerificationToken, error)
+	ConsumeRefreshToken(ctx context.Context, id pgtype.UUID) (int64, error)
+	CreateAuthVerificationToken(ctx context.Context, arg CreateAuthVerificationTokenParams) (AuthVerificationToken, error)
+	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
+	CreateRefreshTokenFamily(ctx context.Context, arg CreateRefreshTokenFamilyParams) (RefreshTokenFamily, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error)
 	GetBrandKitByWorkspaceID(ctx context.Context, workspaceID pgtype.UUID) (BrandKit, error)
+	GetRefreshTokenWithFamilyByHash(ctx context.Context, tokenHash string) (GetRefreshTokenWithFamilyByHashRow, error)
 	GetUserByEmail(ctx context.Context, lower string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 	GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (Workspace, error)
 	GetWorkspaceBySlug(ctx context.Context, slug string) (Workspace, error)
 	GetWorkspaceMembership(ctx context.Context, arg GetWorkspaceMembershipParams) (WorkspaceMember, error)
+	InvalidateUserVerificationTokens(ctx context.Context, arg InvalidateUserVerificationTokensParams) error
 	ListUserWorkspaces(ctx context.Context, userID pgtype.UUID) ([]ListUserWorkspacesRow, error)
+	RevokeAllUserTokenFamilies(ctx context.Context, userID pgtype.UUID) error
+	RevokeRefreshTokenFamily(ctx context.Context, id pgtype.UUID) error
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 	UpsertBrandKit(ctx context.Context, arg UpsertBrandKitParams) (BrandKit, error)
 	VerifyUserEmail(ctx context.Context, id pgtype.UUID) error

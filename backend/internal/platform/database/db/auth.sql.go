@@ -11,6 +11,167 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const consumeAuthVerificationToken = `-- name: ConsumeAuthVerificationToken :one
+UPDATE auth_verification_tokens
+SET consumed_at = NOW()
+WHERE token_hash = $1
+  AND token_type = $2
+  AND consumed_at IS NULL
+  AND expires_at > NOW()
+RETURNING id, user_id, token_hash, token_type, expires_at, consumed_at, created_at
+`
+
+type ConsumeAuthVerificationTokenParams struct {
+	TokenHash string `json:"token_hash"`
+	TokenType string `json:"token_type"`
+}
+
+func (q *Queries) ConsumeAuthVerificationToken(ctx context.Context, arg ConsumeAuthVerificationTokenParams) (AuthVerificationToken, error) {
+	row := q.db.QueryRow(ctx, consumeAuthVerificationToken, arg.TokenHash, arg.TokenType)
+	var i AuthVerificationToken
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.TokenType,
+		&i.ExpiresAt,
+		&i.ConsumedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const consumeRefreshToken = `-- name: ConsumeRefreshToken :execrows
+UPDATE refresh_tokens
+SET is_consumed = TRUE, consumed_at = NOW()
+WHERE id = $1 AND is_consumed = FALSE
+`
+
+func (q *Queries) ConsumeRefreshToken(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, consumeRefreshToken, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const createAuthVerificationToken = `-- name: CreateAuthVerificationToken :one
+INSERT INTO auth_verification_tokens (
+    id, user_id, token_hash, token_type, expires_at
+) VALUES (
+    $1, $2, $3, $4, $5
+) RETURNING id, user_id, token_hash, token_type, expires_at, consumed_at, created_at
+`
+
+type CreateAuthVerificationTokenParams struct {
+	ID        pgtype.UUID        `json:"id"`
+	UserID    pgtype.UUID        `json:"user_id"`
+	TokenHash string             `json:"token_hash"`
+	TokenType string             `json:"token_type"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+}
+
+func (q *Queries) CreateAuthVerificationToken(ctx context.Context, arg CreateAuthVerificationTokenParams) (AuthVerificationToken, error) {
+	row := q.db.QueryRow(ctx, createAuthVerificationToken,
+		arg.ID,
+		arg.UserID,
+		arg.TokenHash,
+		arg.TokenType,
+		arg.ExpiresAt,
+	)
+	var i AuthVerificationToken
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.TokenType,
+		&i.ExpiresAt,
+		&i.ConsumedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const createRefreshToken = `-- name: CreateRefreshToken :one
+INSERT INTO refresh_tokens (
+    id, family_id, user_id, token_hash, parent_token_id, expires_at
+) VALUES (
+    $1, $2, $3, $4, $5, $6
+) RETURNING id, family_id, user_id, token_hash, parent_token_id, is_consumed, consumed_at, expires_at, created_at
+`
+
+type CreateRefreshTokenParams struct {
+	ID            pgtype.UUID        `json:"id"`
+	FamilyID      pgtype.UUID        `json:"family_id"`
+	UserID        pgtype.UUID        `json:"user_id"`
+	TokenHash     string             `json:"token_hash"`
+	ParentTokenID pgtype.UUID        `json:"parent_token_id"`
+	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
+}
+
+func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error) {
+	row := q.db.QueryRow(ctx, createRefreshToken,
+		arg.ID,
+		arg.FamilyID,
+		arg.UserID,
+		arg.TokenHash,
+		arg.ParentTokenID,
+		arg.ExpiresAt,
+	)
+	var i RefreshToken
+	err := row.Scan(
+		&i.ID,
+		&i.FamilyID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.ParentTokenID,
+		&i.IsConsumed,
+		&i.ConsumedAt,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const createRefreshTokenFamily = `-- name: CreateRefreshTokenFamily :one
+INSERT INTO refresh_token_families (
+    id, user_id, device_name, ip_address, user_agent
+) VALUES (
+    $1, $2, $3, $4, $5
+) RETURNING id, user_id, device_name, ip_address, user_agent, is_revoked, revoked_at, created_at, updated_at
+`
+
+type CreateRefreshTokenFamilyParams struct {
+	ID         pgtype.UUID `json:"id"`
+	UserID     pgtype.UUID `json:"user_id"`
+	DeviceName pgtype.Text `json:"device_name"`
+	IpAddress  pgtype.Text `json:"ip_address"`
+	UserAgent  pgtype.Text `json:"user_agent"`
+}
+
+func (q *Queries) CreateRefreshTokenFamily(ctx context.Context, arg CreateRefreshTokenFamilyParams) (RefreshTokenFamily, error) {
+	row := q.db.QueryRow(ctx, createRefreshTokenFamily,
+		arg.ID,
+		arg.UserID,
+		arg.DeviceName,
+		arg.IpAddress,
+		arg.UserAgent,
+	)
+	var i RefreshTokenFamily
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.DeviceName,
+		&i.IpAddress,
+		&i.UserAgent,
+		&i.IsRevoked,
+		&i.RevokedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (
     id, email, password_hash, full_name, is_email_verified
@@ -46,6 +207,58 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.TotpSecretEnc,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getRefreshTokenWithFamilyByHash = `-- name: GetRefreshTokenWithFamilyByHash :one
+SELECT
+    rt.id,
+    rt.family_id,
+    rt.user_id,
+    rt.token_hash,
+    rt.parent_token_id,
+    rt.is_consumed,
+    rt.consumed_at,
+    rt.expires_at,
+    rt.created_at,
+    rtf.is_revoked AS family_is_revoked,
+    rtf.revoked_at AS family_revoked_at
+FROM refresh_tokens rt
+JOIN refresh_token_families rtf ON rt.family_id = rtf.id
+WHERE rt.token_hash = $1
+LIMIT 1
+`
+
+type GetRefreshTokenWithFamilyByHashRow struct {
+	ID              pgtype.UUID        `json:"id"`
+	FamilyID        pgtype.UUID        `json:"family_id"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	TokenHash       string             `json:"token_hash"`
+	ParentTokenID   pgtype.UUID        `json:"parent_token_id"`
+	IsConsumed      bool               `json:"is_consumed"`
+	ConsumedAt      pgtype.Timestamptz `json:"consumed_at"`
+	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	FamilyIsRevoked bool               `json:"family_is_revoked"`
+	FamilyRevokedAt pgtype.Timestamptz `json:"family_revoked_at"`
+}
+
+func (q *Queries) GetRefreshTokenWithFamilyByHash(ctx context.Context, tokenHash string) (GetRefreshTokenWithFamilyByHashRow, error) {
+	row := q.db.QueryRow(ctx, getRefreshTokenWithFamilyByHash, tokenHash)
+	var i GetRefreshTokenWithFamilyByHashRow
+	err := row.Scan(
+		&i.ID,
+		&i.FamilyID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.ParentTokenID,
+		&i.IsConsumed,
+		&i.ConsumedAt,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.FamilyIsRevoked,
+		&i.FamilyRevokedAt,
 	)
 	return i, err
 }
@@ -92,6 +305,46 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const invalidateUserVerificationTokens = `-- name: InvalidateUserVerificationTokens :exec
+UPDATE auth_verification_tokens
+SET consumed_at = NOW()
+WHERE user_id = $1
+  AND token_type = $2
+  AND consumed_at IS NULL
+`
+
+type InvalidateUserVerificationTokensParams struct {
+	UserID    pgtype.UUID `json:"user_id"`
+	TokenType string      `json:"token_type"`
+}
+
+func (q *Queries) InvalidateUserVerificationTokens(ctx context.Context, arg InvalidateUserVerificationTokensParams) error {
+	_, err := q.db.Exec(ctx, invalidateUserVerificationTokens, arg.UserID, arg.TokenType)
+	return err
+}
+
+const revokeAllUserTokenFamilies = `-- name: RevokeAllUserTokenFamilies :exec
+UPDATE refresh_token_families
+SET is_revoked = TRUE, revoked_at = NOW(), updated_at = NOW()
+WHERE user_id = $1 AND is_revoked = FALSE
+`
+
+func (q *Queries) RevokeAllUserTokenFamilies(ctx context.Context, userID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, revokeAllUserTokenFamilies, userID)
+	return err
+}
+
+const revokeRefreshTokenFamily = `-- name: RevokeRefreshTokenFamily :exec
+UPDATE refresh_token_families
+SET is_revoked = TRUE, revoked_at = NOW(), updated_at = NOW()
+WHERE id = $1 AND is_revoked = FALSE
+`
+
+func (q *Queries) RevokeRefreshTokenFamily(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, revokeRefreshTokenFamily, id)
+	return err
 }
 
 const updateUserPassword = `-- name: UpdateUserPassword :exec

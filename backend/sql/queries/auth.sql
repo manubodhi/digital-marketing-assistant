@@ -22,3 +22,73 @@ WHERE id = $1;
 UPDATE users
 SET password_hash = $2, updated_at = NOW()
 WHERE id = $1;
+
+-- name: CreateRefreshTokenFamily :one
+INSERT INTO refresh_token_families (
+    id, user_id, device_name, ip_address, user_agent
+) VALUES (
+    $1, $2, $3, $4, $5
+) RETURNING *;
+
+-- name: CreateRefreshToken :one
+INSERT INTO refresh_tokens (
+    id, family_id, user_id, token_hash, parent_token_id, expires_at
+) VALUES (
+    $1, $2, $3, $4, $5, $6
+) RETURNING *;
+
+-- name: GetRefreshTokenWithFamilyByHash :one
+SELECT
+    rt.id,
+    rt.family_id,
+    rt.user_id,
+    rt.token_hash,
+    rt.parent_token_id,
+    rt.is_consumed,
+    rt.consumed_at,
+    rt.expires_at,
+    rt.created_at,
+    rtf.is_revoked AS family_is_revoked,
+    rtf.revoked_at AS family_revoked_at
+FROM refresh_tokens rt
+JOIN refresh_token_families rtf ON rt.family_id = rtf.id
+WHERE rt.token_hash = $1
+LIMIT 1;
+
+-- name: ConsumeRefreshToken :execrows
+UPDATE refresh_tokens
+SET is_consumed = TRUE, consumed_at = NOW()
+WHERE id = $1 AND is_consumed = FALSE;
+
+-- name: RevokeRefreshTokenFamily :exec
+UPDATE refresh_token_families
+SET is_revoked = TRUE, revoked_at = NOW(), updated_at = NOW()
+WHERE id = $1 AND is_revoked = FALSE;
+
+-- name: RevokeAllUserTokenFamilies :exec
+UPDATE refresh_token_families
+SET is_revoked = TRUE, revoked_at = NOW(), updated_at = NOW()
+WHERE user_id = $1 AND is_revoked = FALSE;
+
+-- name: CreateAuthVerificationToken :one
+INSERT INTO auth_verification_tokens (
+    id, user_id, token_hash, token_type, expires_at
+) VALUES (
+    $1, $2, $3, $4, $5
+) RETURNING *;
+
+-- name: ConsumeAuthVerificationToken :one
+UPDATE auth_verification_tokens
+SET consumed_at = NOW()
+WHERE token_hash = $1
+  AND token_type = $2
+  AND consumed_at IS NULL
+  AND expires_at > NOW()
+RETURNING *;
+
+-- name: InvalidateUserVerificationTokens :exec
+UPDATE auth_verification_tokens
+SET consumed_at = NOW()
+WHERE user_id = $1
+  AND token_type = $2
+  AND consumed_at IS NULL;
