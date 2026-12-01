@@ -15,4 +15,5 @@ invariants_reference: docs/ui_ux_design_system.md
 ## Strict Non-Negotiables
 1. **NEVER** use arbitrary, one-off Tailwind colors or font sizes outside the design tokens (e.g. avoid `text-[13px]` or `bg-[#123456]`; use defined design tokens).
 2. **ALWAYS** provide loading skeletons and empty states for every widget.
-3. **ALWAYS** support Dark and Light modes using semantic Tailwind color tokens (`bg-background`, `text-foreground`, `border-border`).
+3. **ALWAYS** support Dark and Light modes using semantic Tailwind color tokens (`bg-background`, `text-foreground`, `border-border`) registered in `frontend/src/app.css` via Tailwind v4 `@theme inline`.
+4. **ALWAYS** verify floating surfaces (popovers, dropdowns, modals) have opaque `bg-popover` backgrounds, `border-border` outlines, and keyboard (`Escape`) / click-outside dismissal.
