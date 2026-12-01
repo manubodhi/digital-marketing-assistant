@@ -2,12 +2,19 @@ import type { components } from './types';
 
 export type UserDTO = components['schemas']['UserDTO'];
 export type AuthData = components['schemas']['AuthData'];
+export type LoginData = components['schemas']['LoginData'];
 export type WorkspaceSummary = components['schemas']['WorkspaceSummary'];
 export type RegisterRequest = components['schemas']['RegisterRequest'];
 export type LoginRequest = components['schemas']['LoginRequest'];
 export type ForgotPasswordRequest = components['schemas']['ForgotPasswordRequest'];
 export type ResetPasswordRequest = components['schemas']['ResetPasswordRequest'];
 export type VerifyEmailRequest = components['schemas']['VerifyEmailRequest'];
+export type TwoFactorStatusData = components['schemas']['TwoFactorStatusData'];
+export type TwoFactorSetupData = components['schemas']['TwoFactorSetupData'];
+export type TwoFactorBackupCodesData = components['schemas']['TwoFactorBackupCodesData'];
+export type TwoFactorLoginRequest = components['schemas']['TwoFactorLoginRequest'];
+export type TwoFactorCodeRequest = components['schemas']['TwoFactorCodeRequest'];
+export type TwoFactorDisableRequest = components['schemas']['TwoFactorDisableRequest'];
 export type CreateWorkspaceRequest = components['schemas']['CreateWorkspaceRequest'];
 export type WorkspaceMemberDTO = components['schemas']['WorkspaceMemberDTO'];
 export type WorkspaceInvitationDTO = components['schemas']['WorkspaceInvitationDTO'];
@@ -94,6 +101,7 @@ export class APIClient {
 
 		const isAuthPublicEndpoint =
 			endpoint === '/auth/login' ||
+			endpoint === '/auth/2fa/login' ||
 			endpoint === '/auth/register' ||
 			endpoint === '/auth/refresh' ||
 			endpoint === '/auth/logout' ||
@@ -182,9 +190,51 @@ export class APIClient {
 		});
 	}
 
-	async login(email: string, password: string): Promise<AuthData> {
+	async login(email: string, password: string): Promise<LoginData> {
 		const body: LoginRequest = { email, password };
-		return this.request<AuthData>('/auth/login', {
+		return this.request<LoginData>('/auth/login', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async verifyTwoFactorLogin(challengeToken: string, code: string): Promise<AuthData> {
+		const body: TwoFactorLoginRequest = { challengeToken, code };
+		return this.request<AuthData>('/auth/2fa/login', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async getTwoFactorStatus(): Promise<TwoFactorStatusData> {
+		return this.request<TwoFactorStatusData>('/auth/2fa/status');
+	}
+
+	async setupTwoFactor(): Promise<TwoFactorSetupData> {
+		return this.request<TwoFactorSetupData>('/auth/2fa/setup', {
+			method: 'POST'
+		});
+	}
+
+	async enableTwoFactor(code: string): Promise<TwoFactorBackupCodesData> {
+		const body: TwoFactorCodeRequest = { code };
+		return this.request<TwoFactorBackupCodesData>('/auth/2fa/enable', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async disableTwoFactor(password: string, code: string): Promise<MessageData> {
+		const body: TwoFactorDisableRequest = { password, code };
+		return this.request<MessageData>('/auth/2fa/disable', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async regenerateBackupCodes(code: string): Promise<TwoFactorBackupCodesData> {
+		const body: TwoFactorCodeRequest = { code };
+		return this.request<TwoFactorBackupCodesData>('/auth/2fa/backup-codes/regenerate', {
 			method: 'POST',
 			body: JSON.stringify(body)
 		});

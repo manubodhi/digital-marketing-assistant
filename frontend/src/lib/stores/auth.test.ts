@@ -301,4 +301,91 @@ describe('AuthStore (Svelte 5 Runes)', () => {
 		expect(secondStore.user).toBeNull();
 		expect(secondStore.accessToken).toBeNull();
 	});
+
+	it('should handle 2FA login challenge and broadcast session once TOTP is verified', async () => {
+		secondStore = new AuthStore();
+
+		vi.spyOn(apiClient, 'login').mockResolvedValueOnce({
+			mfaRequired: true,
+			challengeToken: 'mfa-challenge-jwt'
+		});
+
+		const immediateOk = await store.login('2fa@example.com', 'password123');
+		expect(immediateOk).toBe(false);
+		expect(store.isAuthenticated).toBe(false);
+		expect(store.hasPendingMfaChallenge).toBe(true);
+		expect(store.mfaChallengeToken).toBe('mfa-challenge-jwt');
+		expect(store.errorMessage).toBeNull();
+
+		vi.spyOn(apiClient, 'verifyTwoFactorLogin').mockResolvedValueOnce({
+			accessToken: 'mfa-verified-jwt',
+			user: {
+				id: 'user-mfa',
+				email: '2fa@example.com',
+				fullName: 'MFA User',
+				isEmailVerified: true,
+				totpEnabled: true
+			}
+		});
+
+		const mfaOk = await store.verifyTwoFactorLogin('123456');
+		expect(mfaOk).toBe(true);
+		expect(store.hasPendingMfaChallenge).toBe(false);
+		expect(store.isAuthenticated).toBe(true);
+		expect(secondStore.isAuthenticated).toBe(true);
+		expect(secondStore.user?.totpEnabled).toBe(true);
+	});
+
+	it('should manage 2FA setup, enable, backup code regeneration, and disable lifecycle', async () => {
+		vi.spyOn(apiClient, 'login').mockResolvedValueOnce({
+			accessToken: 'jwt-1',
+			user: {
+				id: 'u-1',
+				email: 'user@example.com',
+				fullName: 'User One',
+				isEmailVerified: true,
+				totpEnabled: false
+			}
+		});
+		await store.login('user@example.com', 'pw123456');
+
+		vi.spyOn(apiClient, 'getTwoFactorStatus').mockResolvedValueOnce({
+			enabled: false,
+			backupCodesRemaining: 0
+		});
+		await store.loadTwoFactorStatus();
+		expect(store.twoFactorStatus?.enabled).toBe(false);
+
+		vi.spyOn(apiClient, 'setupTwoFactor').mockResolvedValueOnce({
+			secret: 'JBSWY3DPEHPK3PXP',
+			otpauthUrl: 'otpauth://totp/MarketingAI:user@example.com?secret=JBSWY3DPEHPK3PXP'
+		});
+		expect(await store.setupTwoFactor()).toBe(true);
+		expect(store.twoFactorSetup?.secret).toBe('JBSWY3DPEHPK3PXP');
+
+		vi.spyOn(apiClient, 'enableTwoFactor').mockResolvedValueOnce({
+			enabled: true,
+			backupCodes: ['ABCD-1234', 'EFGH-5678']
+		});
+		expect(await store.enableTwoFactor('654321')).toBe(true);
+		expect(store.user?.totpEnabled).toBe(true);
+		expect(store.twoFactorSetup).toBeNull();
+		expect(store.backupCodes).toEqual(['ABCD-1234', 'EFGH-5678']);
+		expect(store.twoFactorStatus?.backupCodesRemaining).toBe(2);
+
+		vi.spyOn(apiClient, 'regenerateBackupCodes').mockResolvedValueOnce({
+			enabled: true,
+			backupCodes: ['ZZZZ-9999']
+		});
+		expect(await store.regenerateBackupCodes('654321')).toBe(true);
+		expect(store.backupCodes).toEqual(['ZZZZ-9999']);
+
+		vi.spyOn(apiClient, 'disableTwoFactor').mockResolvedValueOnce({
+			message: 'Two-factor authentication has been disabled'
+		});
+		expect(await store.disableTwoFactor('pw123456', '654321')).toBe(true);
+		expect(store.user?.totpEnabled).toBe(false);
+		expect(store.twoFactorStatus?.enabled).toBe(false);
+		expect(store.backupCodes).toBeNull();
+	});
 });

@@ -1,4 +1,10 @@
-import { apiClient, type AuthData, type UserDTO } from '$lib/api/client';
+import {
+	apiClient,
+	type AuthData,
+	type TwoFactorSetupData,
+	type TwoFactorStatusData,
+	type UserDTO
+} from '$lib/api/client';
 import { workspaceStore } from './workspace.svelte';
 
 export type User = UserDTO;
@@ -17,8 +23,14 @@ export class AuthStore {
 	hasInitialized = $state<boolean>(false);
 	errorMessage = $state<string | null>(null);
 	successMessage = $state<string | null>(null);
+	mfaChallengeToken = $state<string | null>(null);
+	twoFactorStatus = $state<TwoFactorStatusData | null>(null);
+	twoFactorSetup = $state<TwoFactorSetupData | null>(null);
+	backupCodes = $state<string[] | null>(null);
+	isTwoFactorLoading = $state<boolean>(false);
 
 	isAuthenticated = $derived<boolean>(this.user !== null && this.accessToken !== null);
+	hasPendingMfaChallenge = $derived<boolean>(this.mfaChallengeToken !== null);
 
 	private initPromise: Promise<boolean> | null = null;
 	private channel: BroadcastChannel | null = null;
@@ -108,9 +120,17 @@ export class AuthStore {
 		this.isLoading = true;
 		this.errorMessage = null;
 		this.successMessage = null;
+		this.mfaChallengeToken = null;
 
 		try {
 			const res = await apiClient.login(email, password);
+			if (res.mfaRequired && res.challengeToken) {
+				this.mfaChallengeToken = res.challengeToken;
+				return false;
+			}
+			if (!res.accessToken || !res.user) {
+				throw new Error('Invalid login response');
+			}
 			this.setSession(res.accessToken, res.user);
 			return true;
 		} catch (err) {
@@ -119,6 +139,139 @@ export class AuthStore {
 		} finally {
 			this.isLoading = false;
 		}
+	}
+
+	async verifyTwoFactorLogin(code: string): Promise<boolean> {
+		if (!this.mfaChallengeToken) {
+			this.errorMessage = 'Two-factor session expired; please sign in again.';
+			return false;
+		}
+
+		this.isLoading = true;
+		this.errorMessage = null;
+		this.successMessage = null;
+
+		try {
+			const res = await apiClient.verifyTwoFactorLogin(this.mfaChallengeToken, code.trim());
+			this.mfaChallengeToken = null;
+			this.setSession(res.accessToken, res.user);
+			return true;
+		} catch (err) {
+			this.errorMessage = (err as Error).message;
+			return false;
+		} finally {
+			this.isLoading = false;
+		}
+	}
+
+	clearMfaChallenge(): void {
+		this.mfaChallengeToken = null;
+		this.errorMessage = null;
+	}
+
+	async loadTwoFactorStatus(): Promise<void> {
+		this.isTwoFactorLoading = true;
+		this.errorMessage = null;
+
+		try {
+			this.twoFactorStatus = await apiClient.getTwoFactorStatus();
+		} catch (err) {
+			this.errorMessage = (err as Error).message;
+		} finally {
+			this.isTwoFactorLoading = false;
+		}
+	}
+
+	async setupTwoFactor(): Promise<boolean> {
+		this.isTwoFactorLoading = true;
+		this.errorMessage = null;
+		this.successMessage = null;
+
+		try {
+			this.twoFactorSetup = await apiClient.setupTwoFactor();
+			return true;
+		} catch (err) {
+			this.errorMessage = (err as Error).message;
+			return false;
+		} finally {
+			this.isTwoFactorLoading = false;
+		}
+	}
+
+	async enableTwoFactor(code: string): Promise<boolean> {
+		this.isTwoFactorLoading = true;
+		this.errorMessage = null;
+		this.successMessage = null;
+
+		try {
+			const res = await apiClient.enableTwoFactor(code.trim());
+			this.twoFactorSetup = null;
+			this.backupCodes = res.backupCodes;
+			this.twoFactorStatus = {
+				enabled: true,
+				backupCodesRemaining: res.backupCodes.length
+			};
+			if (this.user && this.accessToken) {
+				this.setSession(this.accessToken, { ...this.user, totpEnabled: true }, true);
+			}
+			this.successMessage = 'Two-factor authentication is now enabled.';
+			return true;
+		} catch (err) {
+			this.errorMessage = (err as Error).message;
+			return false;
+		} finally {
+			this.isTwoFactorLoading = false;
+		}
+	}
+
+	async disableTwoFactor(password: string, code: string): Promise<boolean> {
+		this.isTwoFactorLoading = true;
+		this.errorMessage = null;
+		this.successMessage = null;
+
+		try {
+			const res = await apiClient.disableTwoFactor(password, code.trim());
+			this.twoFactorSetup = null;
+			this.backupCodes = null;
+			this.twoFactorStatus = { enabled: false, backupCodesRemaining: 0 };
+			if (this.user && this.accessToken) {
+				this.setSession(this.accessToken, { ...this.user, totpEnabled: false }, true);
+			}
+			this.successMessage = res.message;
+			return true;
+		} catch (err) {
+			this.errorMessage = (err as Error).message;
+			return false;
+		} finally {
+			this.isTwoFactorLoading = false;
+		}
+	}
+
+	async regenerateBackupCodes(code: string): Promise<boolean> {
+		this.isTwoFactorLoading = true;
+		this.errorMessage = null;
+		this.successMessage = null;
+
+		try {
+			const res = await apiClient.regenerateBackupCodes(code.trim());
+			this.backupCodes = res.backupCodes;
+			this.twoFactorStatus = {
+				enabled: res.enabled,
+				backupCodesRemaining: res.backupCodes.length
+			};
+			this.successMessage = 'New backup recovery codes generated.';
+			return true;
+		} catch (err) {
+			this.errorMessage = (err as Error).message;
+			return false;
+		} finally {
+			this.isTwoFactorLoading = false;
+		}
+	}
+
+	clearTwoFactorTransientState(): void {
+		this.twoFactorSetup = null;
+		this.backupCodes = null;
 	}
 
 	async forgotPassword(email: string): Promise<boolean> {
@@ -219,6 +372,10 @@ export class AuthStore {
 		this.user = null;
 		this.accessToken = null;
 		this.errorMessage = null;
+		this.mfaChallengeToken = null;
+		this.twoFactorStatus = null;
+		this.twoFactorSetup = null;
+		this.backupCodes = null;
 		apiClient.setToken(null);
 		if (broadcast) {
 			this.broadcastMessage({ type: 'SESSION_LOGOUT' });

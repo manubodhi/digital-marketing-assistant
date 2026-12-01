@@ -155,6 +155,16 @@ async function setupMockAPI(context: BrowserContext): Promise<MockAPIController>
 
 		if (url.endsWith('/auth/login') && method === 'POST') {
 			const body = route.request().postDataJSON();
+			if (currentUser.totpEnabled) {
+				return fulfillJson(route, 200, {
+					success: true,
+					data: {
+						mfaRequired: true,
+						challengeToken: 'mock-mfa-challenge-jwt'
+					}
+				});
+			}
+
 			tokenSeq += 1;
 			accessSeq += 1;
 			currentRefreshToken = `rt-${tokenSeq}`;
@@ -164,8 +174,36 @@ async function setupMockAPI(context: BrowserContext): Promise<MockAPIController>
 				email: body.email,
 				fullName: currentUser.fullName || 'Jane Doe',
 				isEmailVerified: true,
-				totpEnabled: false
+				totpEnabled: currentUser.totpEnabled
 			};
+			return fulfillJson(
+				route,
+				200,
+				{
+					success: true,
+					data: {
+						accessToken: currentAccessToken,
+						user: currentUser
+					}
+				},
+				{
+					'Set-Cookie': `refresh_token=${currentRefreshToken}; Path=/; HttpOnly; SameSite=Lax`
+				}
+			);
+		}
+
+		if (url.endsWith('/auth/2fa/login') && method === 'POST') {
+			const body = route.request().postDataJSON();
+			if (body.challengeToken !== 'mock-mfa-challenge-jwt' || body.code !== '123456') {
+				return fulfillJson(route, 401, {
+					success: false,
+					error: { code: 'INVALID_TOTP_CODE', message: 'Invalid authenticator or backup code' }
+				});
+			}
+			tokenSeq += 1;
+			accessSeq += 1;
+			currentRefreshToken = `rt-${tokenSeq}`;
+			currentAccessToken = `mock-jwt-${accessSeq}`;
 			return fulfillJson(
 				route,
 				200,
@@ -322,6 +360,98 @@ async function setupMockAPI(context: BrowserContext): Promise<MockAPIController>
 			return fulfillJson(route, 200, {
 				success: true,
 				data: { message: 'Verification email sent' }
+			});
+		}
+
+		if (url.endsWith('/auth/2fa/status') && method === 'GET') {
+			return fulfillJson(route, 200, {
+				success: true,
+				data: {
+					enabled: currentUser.totpEnabled,
+					backupCodesRemaining: currentUser.totpEnabled ? 10 : 0
+				}
+			});
+		}
+
+		if (url.endsWith('/auth/2fa/setup') && method === 'POST') {
+			return fulfillJson(route, 200, {
+				success: true,
+				data: {
+					secret: 'JBSWY3DPEHPK3PXP',
+					otpauthUrl: 'otpauth://totp/MarketingAI:jane@agency.com?secret=JBSWY3DPEHPK3PXP&issuer=MarketingAI'
+				}
+			});
+		}
+
+		if (url.endsWith('/auth/2fa/enable') && method === 'POST') {
+			const body = route.request().postDataJSON();
+			if (body.code !== '123456') {
+				return fulfillJson(route, 400, {
+					success: false,
+					error: { code: 'INVALID_TOTP_CODE', message: 'Invalid authenticator or backup code' }
+				});
+			}
+			currentUser = { ...currentUser, totpEnabled: true };
+			return fulfillJson(route, 200, {
+				success: true,
+				data: {
+					enabled: true,
+					backupCodes: [
+						'ABCD-1111',
+						'EFGH-2222',
+						'IJKL-3333',
+						'MNOP-4444',
+						'QRST-5555',
+						'UVWX-6666',
+						'YZ23-7777',
+						'4567-8888',
+						'9ABC-9999',
+						'DEFG-0000'
+					]
+				}
+			});
+		}
+
+		if (url.endsWith('/auth/2fa/backup-codes/regenerate') && method === 'POST') {
+			const body = route.request().postDataJSON();
+			if (body.code !== '123456') {
+				return fulfillJson(route, 400, {
+					success: false,
+					error: { code: 'INVALID_TOTP_CODE', message: 'Invalid authenticator or backup code' }
+				});
+			}
+			return fulfillJson(route, 200, {
+				success: true,
+				data: {
+					enabled: true,
+					backupCodes: [
+						'NEW1-1111',
+						'NEW2-2222',
+						'NEW3-3333',
+						'NEW4-4444',
+						'NEW5-5555',
+						'NEW6-6666',
+						'NEW7-7777',
+						'NEW8-8888',
+						'NEW9-9999',
+						'NEW0-0000'
+					]
+				}
+			});
+		}
+
+		if (url.endsWith('/auth/2fa/disable') && method === 'POST') {
+			const body = route.request().postDataJSON();
+			if (body.password !== 'password123' || body.code !== '123456') {
+				return fulfillJson(route, 400, {
+					success: false,
+					error: { code: 'INVALID_TOTP_CODE', message: 'Invalid credentials or code' }
+				});
+			}
+			currentUser = { ...currentUser, totpEnabled: false };
+			return fulfillJson(route, 200, {
+				success: true,
+				data: { message: 'Two-factor authentication has been disabled' }
 			});
 		}
 
@@ -733,5 +863,66 @@ test.describe('Milestone 3A & 3B Core Auth, Refresh & Recovery', () => {
 
 		await page.getByRole('button', { name: /Open Workspace/i }).click();
 		await expect(page).toHaveURL(/\/33333333-3333-7333-8333-333333333333\/overview$/);
+	});
+
+	test('two-factor TOTP setup, login MFA challenge, backup code regeneration, and disable', async ({
+		page,
+		context
+	}) => {
+		await setupMockAPI(context);
+
+		await page.goto('/register');
+		await page.getByLabel(/Full Name/i).fill('Jane Doe');
+		await page.getByLabel(/Work Email/i).fill('jane@agency.com');
+		await page.getByLabel(/Password/i).fill('password123');
+		await page.getByRole('button', { name: /Create Account/i }).click();
+		await expect(page).toHaveURL(/\/overview$/);
+
+		// Navigate to Security Settings
+		await page.getByRole('link', { name: /^Security$/i }).click();
+		await expect(page).toHaveURL(/\/security$/);
+		await expect(page.getByRole('heading', { name: 'Account Security' })).toBeVisible();
+
+		// Setup & Enable 2FA
+		await page.getByRole('button', { name: /Set Up 2FA/i }).click();
+		await expect(page.getByAltText('Authenticator QR code')).toBeVisible();
+		await expect(page.getByText('JBSWY3DPEHPK3PXP')).toBeVisible();
+
+		await page.getByLabel(/Verification Code/i).fill('123456');
+		await page.getByRole('button', { name: /Verify & Activate/i }).click();
+		await expect(page.getByText('Two-factor authentication is now enabled.').first()).toBeVisible();
+		await expect(page.getByText('ABCD-1111')).toBeVisible();
+		await page.getByRole('button', { name: /^Done$/i }).click();
+
+		// Logout and sign in again -> triggers 2FA challenge step
+		await page.getByRole('button', { name: /Sign Out/i }).click();
+		await expect(page).toHaveURL(/\/login$/);
+
+		await page.getByLabel(/Work Email/i).fill('jane@agency.com');
+		await page.getByLabel(/^Password/i).fill('password123');
+		await page.getByRole('button', { name: /Sign In/i }).click();
+
+		await expect(page.getByRole('heading', { name: 'Two-Factor Verification' })).toBeVisible();
+		await page.getByLabel(/Authentication Code/i).fill('123456');
+		await page.getByRole('button', { name: /Verify & Sign In/i }).click();
+		await expect(page).toHaveURL(/\/overview$/);
+
+		// Return to Security -> Regenerate Backup Codes -> Disable 2FA
+		await page.getByRole('link', { name: /^Security$/i }).click();
+		await expect(page).toHaveURL(/\/security$/);
+
+		await page.getByRole('button', { name: /Regenerate Backup Codes/i }).click();
+		await page.getByLabel(/Current Authenticator Code/i).fill('123456');
+		await page.getByRole('button', { name: /Generate New Codes/i }).click();
+		await expect(page.getByText('NEW1-1111')).toBeVisible();
+		await page.getByRole('button', { name: /^Done$/i }).click();
+
+		await page.getByRole('button', { name: /Disable 2FA/i }).click();
+		await page.getByLabel(/Current Password/i).fill('password123');
+		await page.getByLabel(/Authenticator or Backup Code/i).fill('123456');
+		await page.getByRole('button', { name: /Confirm Disable/i }).click();
+		await expect(
+			page.getByText('Two-factor authentication has been disabled').first()
+		).toBeVisible();
 	});
 });

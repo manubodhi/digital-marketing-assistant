@@ -73,7 +73,7 @@ flowchart LR
 - [x] **TASK-3B.1b**: Implement Root Session Hydration, `BroadcastChannel('dma_auth')` Cross-Tab Sync & `navigator.locks` Refresh Mutex (`+layout.svelte`, `/`, `/login`, `/register`, `auth.svelte.ts`, `client.ts`) + Vitest & Playwright multi-tab E2E tests.
 - [x] **TASK-3B.2**: Implement Email Activation & Forgot/Reset Password (`auth_verification_tokens`, `internal/platform/mailer`, `/verify-email`, `/forgot-password`, `/reset-password` UI + unit tests).
 - [x] **TASK-3B.3**: Implement Workspace Member Invitations & RBAC Management (`002_workspace_invitations.sql`, invite/accept/revoke, role change, Team Settings UI).
-- [ ] **TASK-3B.4**: Implement 2FA (TOTP RFC 6238 with AES-256-GCM encrypted secret + `user_totp_backup_codes`, Security Settings & login 2FA challenge UI).
+- [x] **TASK-3B.4**: Implement 2FA (TOTP RFC 6238 with AES-256-GCM encrypted secret + `user_totp_backup_codes`, Security Settings & login 2FA challenge UI).
 - [ ] **TASK-3B.5**: Implement Google & Facebook OAuth 2.0 Login (`user_identities`, OAuth callback & account linking).
 - [ ] **TASK-3B.6**: Add Go unit tests, Vitest store tests, Playwright E2E coverage, security audit & code review.
 
