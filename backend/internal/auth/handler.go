@@ -41,6 +41,20 @@ type VerifyEmailRequest struct {
 	Token string `json:"token"`
 }
 
+type TwoFactorCodeRequest struct {
+	Code string `json:"code"`
+}
+
+type TwoFactorDisableRequest struct {
+	Password string `json:"password"`
+	Code     string `json:"code"`
+}
+
+type TwoFactorLoginRequest struct {
+	ChallengeToken string `json:"challengeToken"`
+	Code           string `json:"code"`
+}
+
 type Handler struct {
 	service      *Service
 	cookieSecure bool
@@ -88,13 +102,47 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	session, err := h.service.Login(r.Context(), req.Email, req.Password, extractMetadata(r))
+	outcome, err := h.service.Login(r.Context(), req.Email, req.Password, extractMetadata(r))
 	if err != nil {
 		if errors.Is(err, ErrInvalidCredentials) {
 			response.Error(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid email or password")
 			return
 		}
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Login failed")
+		return
+	}
+
+	if outcome.MFARequired {
+		response.JSON(w, http.StatusOK, map[string]interface{}{
+			"mfaRequired":    true,
+			"challengeToken": outcome.ChallengeToken,
+		})
+		return
+	}
+
+	h.setRefreshCookie(w, outcome.Session.RawRefreshToken, outcome.Session.RefreshExpiresAt)
+	response.JSON(w, http.StatusOK, outcome.Session.Auth)
+}
+
+func (h *Handler) VerifyTwoFactorLogin(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+
+	var req TwoFactorLoginRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "Failed to parse request body")
+		return
+	}
+
+	session, err := h.service.VerifyTwoFactorLogin(r.Context(), req.ChallengeToken, req.Code, extractMetadata(r))
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrInvalidMFAChallenge):
+			response.Error(w, http.StatusUnauthorized, "INVALID_MFA_CHALLENGE", err.Error())
+		case errors.Is(err, ErrInvalidTOTPCode):
+			response.Error(w, http.StatusUnauthorized, "INVALID_TOTP_CODE", err.Error())
+		default:
+			response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Two-factor verification failed")
+		}
 		return
 	}
 
@@ -229,6 +277,137 @@ func (h *Handler) ResendVerification(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, map[string]string{
 		"message": "Verification email sent",
 	})
+}
+
+func (h *Handler) GetTwoFactorStatus(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.GetUserID(r.Context())
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "User not authenticated")
+		return
+	}
+
+	status, err := h.service.GetTwoFactorStatus(r.Context(), userID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to inspect two-factor status")
+		return
+	}
+
+	response.JSON(w, http.StatusOK, status)
+}
+
+func (h *Handler) SetupTwoFactor(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.GetUserID(r.Context())
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "User not authenticated")
+		return
+	}
+
+	setup, err := h.service.SetupTwoFactor(r.Context(), userID)
+	if err != nil {
+		if errors.Is(err, ErrTOTPAlreadyEnabled) {
+			response.Error(w, http.StatusConflict, "TOTP_ALREADY_ENABLED", err.Error())
+			return
+		}
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to initialize two-factor setup")
+		return
+	}
+
+	response.JSON(w, http.StatusOK, setup)
+}
+
+func (h *Handler) EnableTwoFactor(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.GetUserID(r.Context())
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "User not authenticated")
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+	var req TwoFactorCodeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "Failed to parse request body")
+		return
+	}
+
+	res, err := h.service.EnableTwoFactor(r.Context(), userID, req.Code)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrTOTPAlreadyEnabled):
+			response.Error(w, http.StatusConflict, "TOTP_ALREADY_ENABLED", err.Error())
+		case errors.Is(err, ErrTOTPNotSetup):
+			response.Error(w, http.StatusBadRequest, "TOTP_NOT_SETUP", err.Error())
+		case errors.Is(err, ErrInvalidTOTPCode):
+			response.Error(w, http.StatusBadRequest, "INVALID_TOTP_CODE", err.Error())
+		default:
+			response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to enable two-factor authentication")
+		}
+		return
+	}
+
+	response.JSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) DisableTwoFactor(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.GetUserID(r.Context())
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "User not authenticated")
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+	var req TwoFactorDisableRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "Failed to parse request body")
+		return
+	}
+
+	if err := h.service.DisableTwoFactor(r.Context(), userID, req.Password, req.Code); err != nil {
+		switch {
+		case errors.Is(err, ErrInvalidCredentials):
+			response.Error(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid password")
+		case errors.Is(err, ErrTOTPNotEnabled):
+			response.Error(w, http.StatusBadRequest, "TOTP_NOT_ENABLED", err.Error())
+		case errors.Is(err, ErrInvalidTOTPCode):
+			response.Error(w, http.StatusBadRequest, "INVALID_TOTP_CODE", err.Error())
+		default:
+			response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to disable two-factor authentication")
+		}
+		return
+	}
+
+	response.JSON(w, http.StatusOK, map[string]string{
+		"message": "Two-factor authentication has been disabled",
+	})
+}
+
+func (h *Handler) RegenerateBackupCodes(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.GetUserID(r.Context())
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "User not authenticated")
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+	var req TwoFactorCodeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "Failed to parse request body")
+		return
+	}
+
+	res, err := h.service.RegenerateBackupCodes(r.Context(), userID, req.Code)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrTOTPNotEnabled):
+			response.Error(w, http.StatusBadRequest, "TOTP_NOT_ENABLED", err.Error())
+		case errors.Is(err, ErrInvalidTOTPCode):
+			response.Error(w, http.StatusBadRequest, "INVALID_TOTP_CODE", err.Error())
+		default:
+			response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to regenerate backup codes")
+		}
+		return
+	}
+
+	response.JSON(w, http.StatusOK, res)
 }
 
 func (h *Handler) setRefreshCookie(w http.ResponseWriter, rawToken string, expiresAt time.Time) {

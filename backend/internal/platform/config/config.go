@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/sha256"
 	"errors"
 	"os"
 	"strings"
@@ -9,14 +10,16 @@ import (
 const devJWTSecret = "dev-insecure-jwt-secret-change-in-production-min-32-bytes"
 
 var (
-	ErrMissingJWTSecret = errors.New("JWT_SECRET must be set in non-development environments")
-	ErrWeakJWTSecret    = errors.New("JWT_SECRET must be at least 32 bytes long")
+	ErrMissingJWTSecret      = errors.New("JWT_SECRET must be set in non-development environments")
+	ErrWeakJWTSecret         = errors.New("JWT_SECRET must be at least 32 bytes long")
+	ErrWeakTOTPEncryptionKey = errors.New("TOTP_ENCRYPTION_KEY must be at least 32 bytes long")
 )
 
 type Config struct {
 	Port               string
 	DatabaseURL        string
 	JWTSecret          string
+	TOTPEncryptionKey  [32]byte
 	Environment        string
 	FrontendURL        string
 	CORSAllowedOrigins []string
@@ -72,10 +75,22 @@ func Load() (*Config, error) {
 		}
 	}
 
+	var totpEncKey [32]byte
+	rawTOTPKey := os.Getenv("TOTP_ENCRYPTION_KEY")
+	if rawTOTPKey != "" {
+		if len(rawTOTPKey) < 32 {
+			return nil, ErrWeakTOTPEncryptionKey
+		}
+		totpEncKey = sha256.Sum256([]byte(rawTOTPKey))
+	} else {
+		totpEncKey = sha256.Sum256([]byte("totp-aes-gcm-v1:" + jwtSecret))
+	}
+
 	return &Config{
 		Port:               port,
 		DatabaseURL:        dbURL,
 		JWTSecret:          jwtSecret,
+		TOTPEncryptionKey:  totpEncKey,
 		Environment:        env,
 		FrontendURL:        frontendURL,
 		CORSAllowedOrigins: origins,

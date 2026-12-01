@@ -42,11 +42,19 @@ type mockVerificationRecord struct {
 	consumed  bool
 }
 
+type mockBackupCodeRecord struct {
+	id       uuid.UUID
+	userID   uuid.UUID
+	codeHash string
+	used     bool
+}
+
 type MockAuthRepo struct {
 	users              map[string]*db.User
 	families           map[uuid.UUID]*db.RefreshTokenFamily
 	refreshTokens      map[string]*db.RefreshToken // key: tokenHash
 	verificationTokens []*mockVerificationRecord
+	backupCodes        []*mockBackupCodeRecord
 }
 
 func NewMockAuthRepo() *MockAuthRepo {
@@ -56,6 +64,8 @@ func NewMockAuthRepo() *MockAuthRepo {
 		refreshTokens: make(map[string]*db.RefreshToken),
 	}
 }
+
+var testTOTPEncKey = [32]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32}
 
 func (m *MockAuthRepo) CreateUser(ctx context.Context, id uuid.UUID, email, passwordHash, fullName string) (*db.User, error) {
 	if _, exists := m.users[email]; exists {
@@ -218,11 +228,78 @@ func (m *MockAuthRepo) CompleteEmailVerification(ctx context.Context, tokenHash 
 	return uuid.Nil, ErrVerificationTokenInvalid
 }
 
+func (m *MockAuthRepo) SetPendingTOTPSecret(ctx context.Context, userID uuid.UUID, encSecret []byte) error {
+	for _, u := range m.users {
+		if database.PgtypeToUUID(u.ID) == userID {
+			u.TotpSecretEnc = encSecret
+			u.TotpEnabled = false
+		}
+	}
+	return nil
+}
+
+func (m *MockAuthRepo) EnableTOTPWithBackupCodes(ctx context.Context, userID uuid.UUID, codeIDs []uuid.UUID, codeHashes []string) error {
+	for _, u := range m.users {
+		if database.PgtypeToUUID(u.ID) == userID {
+			u.TotpEnabled = true
+		}
+	}
+	return m.ReplaceBackupCodes(ctx, userID, codeIDs, codeHashes)
+}
+
+func (m *MockAuthRepo) ReplaceBackupCodes(ctx context.Context, userID uuid.UUID, codeIDs []uuid.UUID, codeHashes []string) error {
+	filtered := make([]*mockBackupCodeRecord, 0, len(m.backupCodes))
+	for _, bc := range m.backupCodes {
+		if bc.userID != userID {
+			filtered = append(filtered, bc)
+		}
+	}
+	for i := range codeHashes {
+		filtered = append(filtered, &mockBackupCodeRecord{
+			id:       codeIDs[i],
+			userID:   userID,
+			codeHash: codeHashes[i],
+		})
+	}
+	m.backupCodes = filtered
+	return nil
+}
+
+func (m *MockAuthRepo) DisableTOTP(ctx context.Context, userID uuid.UUID) error {
+	for _, u := range m.users {
+		if database.PgtypeToUUID(u.ID) == userID {
+			u.TotpEnabled = false
+			u.TotpSecretEnc = nil
+		}
+	}
+	return m.ReplaceBackupCodes(ctx, userID, nil, nil)
+}
+
+func (m *MockAuthRepo) ConsumeBackupCode(ctx context.Context, userID uuid.UUID, codeHash string) (bool, error) {
+	for _, bc := range m.backupCodes {
+		if bc.userID == userID && bc.codeHash == codeHash && !bc.used {
+			bc.used = true
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *MockAuthRepo) CountUnusedBackupCodes(ctx context.Context, userID uuid.UUID) (int64, error) {
+	var count int64
+	for _, bc := range m.backupCodes {
+		if bc.userID == userID && !bc.used {
+			count++
+		}
+	}
+	return count, nil
+}
+
 func TestAuthService_Register_Success(t *testing.T) {
 	repo := NewMockAuthRepo()
 	tm := token.NewTokenManager("test-secret-key-min-32-bytes-long!", 15*time.Minute)
 	mail := &mockMailer{}
-	svc := NewService(repo, tm, mail)
+	svc := NewService(repo, tm, mail, testTOTPEncKey)
 
 	ctx := context.Background()
 	res, err := svc.Register(ctx, "test@example.com", "securePassword123", "Test User", SessionMetadata{})
@@ -244,7 +321,7 @@ func TestAuthService_Register_Success(t *testing.T) {
 func TestAuthService_Register_DuplicateEmail(t *testing.T) {
 	repo := NewMockAuthRepo()
 	tm := token.NewTokenManager("test-secret-key-min-32-bytes-long!", 15*time.Minute)
-	svc := NewService(repo, tm, &mockMailer{})
+	svc := NewService(repo, tm, &mockMailer{}, testTOTPEncKey)
 
 	ctx := context.Background()
 	_, _ = svc.Register(ctx, "test@example.com", "securePassword123", "Test User", SessionMetadata{})
@@ -258,7 +335,7 @@ func TestAuthService_Register_DuplicateEmail(t *testing.T) {
 func TestAuthService_Register_InvalidInputs(t *testing.T) {
 	repo := NewMockAuthRepo()
 	tm := token.NewTokenManager("test-secret-key-min-32-bytes-long!", 15*time.Minute)
-	svc := NewService(repo, tm, &mockMailer{})
+	svc := NewService(repo, tm, &mockMailer{}, testTOTPEncKey)
 
 	ctx := context.Background()
 
@@ -276,7 +353,7 @@ func TestAuthService_Register_InvalidInputs(t *testing.T) {
 func TestAuthService_Login_SuccessAndInvalid(t *testing.T) {
 	repo := NewMockAuthRepo()
 	tm := token.NewTokenManager("test-secret-key-min-32-bytes-long!", 15*time.Minute)
-	svc := NewService(repo, tm, &mockMailer{})
+	svc := NewService(repo, tm, &mockMailer{}, testTOTPEncKey)
 
 	ctx := context.Background()
 	password := "correctPassword123"
@@ -288,8 +365,8 @@ func TestAuthService_Login_SuccessAndInvalid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected successful login, got %v", err)
 	}
-	if res.Auth.AccessToken == "" || res.RawRefreshToken == "" {
-		t.Errorf("expected access and refresh tokens")
+	if res.MFARequired || res.Session == nil || res.Session.Auth.AccessToken == "" || res.Session.RawRefreshToken == "" {
+		t.Errorf("expected direct session with access and refresh tokens")
 	}
 
 	if _, err := svc.Login(ctx, "login@example.com", "wrongPassword", SessionMetadata{}); !errors.Is(err, ErrInvalidCredentials) {
@@ -300,7 +377,7 @@ func TestAuthService_Login_SuccessAndInvalid(t *testing.T) {
 func TestAuthService_RefreshRotation_And_ReuseDetection(t *testing.T) {
 	repo := NewMockAuthRepo()
 	tm := token.NewTokenManager("test-secret-key-min-32-bytes-long!", 15*time.Minute)
-	svc := NewService(repo, tm, &mockMailer{})
+	svc := NewService(repo, tm, &mockMailer{}, testTOTPEncKey)
 
 	ctx := context.Background()
 	s1, err := svc.Register(ctx, "rotate@example.com", "password123", "Rotate User", SessionMetadata{})
@@ -334,7 +411,7 @@ func TestAuthService_EmailVerification_And_PasswordReset(t *testing.T) {
 	repo := NewMockAuthRepo()
 	tm := token.NewTokenManager("test-secret-key-min-32-bytes-long!", 15*time.Minute)
 	mail := &mockMailer{}
-	svc := NewService(repo, tm, mail)
+	svc := NewService(repo, tm, mail, testTOTPEncKey)
 
 	ctx := context.Background()
 	s1, err := svc.Register(ctx, "verify@example.com", "oldPassword123", "Verify User", SessionMetadata{})
@@ -379,5 +456,107 @@ func TestAuthService_EmailVerification_And_PasswordReset(t *testing.T) {
 	}
 	if _, err := svc.Login(ctx, "verify@example.com", "newPassword456", SessionMetadata{}); err != nil {
 		t.Errorf("expected new password to succeed: %v", err)
+	}
+}
+
+func TestAuthService_TwoFactorTOTP_LifecycleAndLoginChallenge(t *testing.T) {
+	repo := NewMockAuthRepo()
+	tm := token.NewTokenManager("test-secret-key-min-32-bytes-long!", 15*time.Minute)
+	svc := NewService(repo, tm, &mockMailer{}, testTOTPEncKey)
+	ctx := context.Background()
+
+	reg, err := svc.Register(ctx, "mfa@example.com", "superSecret123", "MFA User", SessionMetadata{})
+	if err != nil {
+		t.Fatalf("register failed: %v", err)
+	}
+	userID := reg.Auth.User.ID
+
+	// 1. Setup generates Base32 secret + otpauth URL without enabling 2FA yet
+	setup, err := svc.SetupTwoFactor(ctx, userID)
+	if err != nil {
+		t.Fatalf("setup 2fa failed: %v", err)
+	}
+	if setup.Secret == "" || setup.OTPAuthURL == "" {
+		t.Fatalf("expected non-empty TOTP secret and otpauthUrl")
+	}
+
+	// 2. Enable rejects invalid TOTP code, succeeds on valid RFC 6238 code
+	if _, err := svc.EnableTwoFactor(ctx, userID, "000000"); !errors.Is(err, ErrInvalidTOTPCode) {
+		t.Fatalf("expected ErrInvalidTOTPCode on bad code, got %v", err)
+	}
+	validCode, err := crypto.GenerateTOTPCode(setup.Secret, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("GenerateTOTPCode failed: %v", err)
+	}
+	enabledRes, err := svc.EnableTwoFactor(ctx, userID, validCode)
+	if err != nil {
+		t.Fatalf("enable 2fa failed: %v", err)
+	}
+	if !enabledRes.Enabled || len(enabledRes.BackupCodes) != 10 {
+		t.Fatalf("expected enabled=true and 10 backup codes, got enabled=%v count=%d", enabledRes.Enabled, len(enabledRes.BackupCodes))
+	}
+
+	// Setup again must be rejected while enabled
+	if _, err := svc.SetupTwoFactor(ctx, userID); !errors.Is(err, ErrTOTPAlreadyEnabled) {
+		t.Fatalf("expected ErrTOTPAlreadyEnabled, got %v", err)
+	}
+
+	// 3. Login returns MFA challenge instead of session
+	loginOut, err := svc.Login(ctx, "mfa@example.com", "superSecret123", SessionMetadata{})
+	if err != nil {
+		t.Fatalf("login failed: %v", err)
+	}
+	if !loginOut.MFARequired || loginOut.ChallengeToken == "" || loginOut.Session != nil {
+		t.Fatalf("expected mfaRequired=true with challengeToken and nil session")
+	}
+
+	// Challenge token must NOT authenticate regular API endpoints
+	if _, err := tm.VerifyToken(loginOut.ChallengeToken); err == nil {
+		t.Fatalf("expected VerifyToken to reject MFA challenge token")
+	}
+
+	// 4. Complete MFA login using TOTP code
+	mfaSession, err := svc.VerifyTwoFactorLogin(ctx, loginOut.ChallengeToken, validCode, SessionMetadata{})
+	if err != nil {
+		t.Fatalf("VerifyTwoFactorLogin with TOTP failed: %v", err)
+	}
+	if mfaSession.Auth.AccessToken == "" || !mfaSession.Auth.User.TotpEnabled {
+		t.Fatalf("expected valid session with totpEnabled=true")
+	}
+
+	// 5. Complete MFA login using single-use backup code, then verify replay rejection
+	backupCode := enabledRes.BackupCodes[0]
+	if _, err := svc.VerifyTwoFactorLogin(ctx, loginOut.ChallengeToken, backupCode, SessionMetadata{}); err != nil {
+		t.Fatalf("VerifyTwoFactorLogin with backup code failed: %v", err)
+	}
+	if _, err := svc.VerifyTwoFactorLogin(ctx, loginOut.ChallengeToken, backupCode, SessionMetadata{}); !errors.Is(err, ErrInvalidTOTPCode) {
+		t.Fatalf("expected replayed backup code to fail with ErrInvalidTOTPCode, got %v", err)
+	}
+
+	status, err := svc.GetTwoFactorStatus(ctx, userID)
+	if err != nil || !status.Enabled || status.BackupCodesRemaining != 9 {
+		t.Fatalf("expected enabled=true and 9 backup codes remaining, got %+v err=%v", status, err)
+	}
+
+	// 6. Regenerate backup codes replaces old unused codes
+	regen, err := svc.RegenerateBackupCodes(ctx, userID, validCode)
+	if err != nil || len(regen.BackupCodes) != 10 {
+		t.Fatalf("regenerate backup codes failed: %v", err)
+	}
+	statusAfterRegen, _ := svc.GetTwoFactorStatus(ctx, userID)
+	if statusAfterRegen.BackupCodesRemaining != 10 {
+		t.Fatalf("expected 10 remaining backup codes after regenerate, got %d", statusAfterRegen.BackupCodesRemaining)
+	}
+
+	// 7. Disable rejects bad password and bad code, succeeds on valid password + code
+	if err := svc.DisableTwoFactor(ctx, userID, "wrong-pass", validCode); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("expected ErrInvalidCredentials on wrong password, got %v", err)
+	}
+	if err := svc.DisableTwoFactor(ctx, userID, "superSecret123", validCode); err != nil {
+		t.Fatalf("DisableTwoFactor failed: %v", err)
+	}
+	statusDisabled, _ := svc.GetTwoFactorStatus(ctx, userID)
+	if statusDisabled.Enabled || statusDisabled.BackupCodesRemaining != 0 {
+		t.Fatalf("expected disabled status and 0 backup codes, got %+v", statusDisabled)
 	}
 }

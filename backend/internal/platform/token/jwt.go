@@ -13,15 +13,20 @@ import (
 	"github.com/google/uuid"
 )
 
-const ExpectedIssuer = "digital-marketing-assistant"
+const (
+	ExpectedIssuer      = "digital-marketing-assistant"
+	TokenPurposeAccess  = "access"
+	TokenPurposeMFAChal = "mfa_challenge"
+)
 
 var (
 	ErrInvalidToken = errors.New("invalid or expired token")
 )
 
 type UserClaims struct {
-	UserID uuid.UUID `json:"user_id"`
-	Email  string    `json:"email"`
+	UserID  uuid.UUID `json:"user_id"`
+	Email   string    `json:"email"`
+	Purpose string    `json:"purpose,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -41,8 +46,9 @@ func NewTokenManager(secretKey string, duration time.Duration) *TokenManager {
 func (m *TokenManager) GenerateAccessToken(userID uuid.UUID, email string) (string, error) {
 	now := time.Now().UTC()
 	claims := UserClaims{
-		UserID: userID,
-		Email:  email,
+		UserID:  userID,
+		Email:   email,
+		Purpose: TokenPurposeAccess,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   userID.String(),
 			IssuedAt:  jwt.NewNumericDate(now),
@@ -60,8 +66,55 @@ func (m *TokenManager) GenerateAccessToken(userID uuid.UUID, email string) (stri
 	return signed, nil
 }
 
-// VerifyToken validates the HS256 JWT signature, issuer, and extracts user claims
+// GenerateMFAChallengeToken creates a short-lived (5-minute) single-purpose pre-2FA challenge JWT.
+func (m *TokenManager) GenerateMFAChallengeToken(userID uuid.UUID, email string) (string, error) {
+	now := time.Now().UTC()
+	claims := UserClaims{
+		UserID:  userID,
+		Email:   email,
+		Purpose: TokenPurposeMFAChal,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   userID.String(),
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(5 * time.Minute)),
+			Issuer:    ExpectedIssuer,
+		},
+	}
+
+	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	signed, err := tok.SignedString(m.secretKey)
+	if err != nil {
+		return "", fmt.Errorf("failed to sign MFA challenge token: %w", err)
+	}
+
+	return signed, nil
+}
+
+// VerifyToken validates the HS256 JWT signature, issuer, purpose, and extracts access claims.
 func (m *TokenManager) VerifyToken(tokenString string) (*UserClaims, error) {
+	claims, err := m.parseClaims(tokenString)
+	if err != nil {
+		return nil, err
+	}
+	if claims.Purpose != TokenPurposeAccess {
+		return nil, ErrInvalidToken
+	}
+	return claims, nil
+}
+
+// VerifyMFAChallengeToken validates a pre-2FA challenge JWT and rejects regular access tokens.
+func (m *TokenManager) VerifyMFAChallengeToken(tokenString string) (*UserClaims, error) {
+	claims, err := m.parseClaims(tokenString)
+	if err != nil {
+		return nil, err
+	}
+	if claims.Purpose != TokenPurposeMFAChal {
+		return nil, ErrInvalidToken
+	}
+	return claims, nil
+}
+
+func (m *TokenManager) parseClaims(tokenString string) (*UserClaims, error) {
 	parsedToken, err := jwt.ParseWithClaims(
 		tokenString,
 		&UserClaims{},

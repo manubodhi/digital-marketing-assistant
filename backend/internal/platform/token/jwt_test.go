@@ -60,3 +60,36 @@ func TestOpaqueTokenGenerationAndHash(t *testing.T) {
 		t.Errorf("HashToken deterministic check failed")
 	}
 }
+
+func TestTokenManager_MFAChallengePurposeIsolation(t *testing.T) {
+	tm := NewTokenManager("super-secret-jwt-key-minimum-32-bytes!", 15*time.Minute)
+	uid, _ := uuid.NewV7()
+
+	mfaTok, err := tm.GenerateMFAChallengeToken(uid, "user@example.com")
+	if err != nil {
+		t.Fatalf("expected MFA challenge token generation to succeed: %v", err)
+	}
+
+	// Challenge token MUST NOT verify as regular access token
+	if _, err := tm.VerifyToken(mfaTok); err != ErrInvalidToken {
+		t.Fatalf("expected VerifyToken to reject MFA challenge token, got %v", err)
+	}
+
+	// Challenge token MUST verify as MFA challenge
+	claims, err := tm.VerifyMFAChallengeToken(mfaTok)
+	if err != nil {
+		t.Fatalf("expected VerifyMFAChallengeToken to succeed, got %v", err)
+	}
+	if claims.UserID != uid {
+		t.Fatalf("expected user ID %s, got %s", uid, claims.UserID)
+	}
+
+	// Regular access token MUST NOT verify as MFA challenge
+	accessTok, err := tm.GenerateAccessToken(uid, "user@example.com")
+	if err != nil {
+		t.Fatalf("expected access token generation to succeed: %v", err)
+	}
+	if _, err := tm.VerifyMFAChallengeToken(accessTok); err != ErrInvalidToken {
+		t.Fatalf("expected VerifyMFAChallengeToken to reject access token, got %v", err)
+	}
+}

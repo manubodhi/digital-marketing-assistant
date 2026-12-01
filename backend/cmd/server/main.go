@@ -48,7 +48,7 @@ func main() {
 
 	// 4. Domain Repositories & Services (Constructor Factory Pattern)
 	authRepo := auth.NewRepository(pool, queries)
-	authService := auth.NewService(authRepo, tokenManager, mailSender)
+	authService := auth.NewService(authRepo, tokenManager, mailSender, cfg.TOTPEncryptionKey)
 	authHandler := auth.NewHandler(authService, cfg.CookieSecure)
 
 	workspaceRepo := workspace.NewRepository(pool, queries)
@@ -91,6 +91,7 @@ func main() {
 		r.Route("/auth", func(r chi.Router) {
 			r.Post("/register", authHandler.Register)
 			r.Post("/login", authHandler.Login)
+			r.Post("/2fa/login", authHandler.VerifyTwoFactorLogin)
 			r.Post("/refresh", authHandler.Refresh)
 			r.Post("/logout", authHandler.Logout)
 			r.Post("/forgot-password", authHandler.ForgotPassword)
@@ -100,6 +101,11 @@ func main() {
 			r.Group(func(r chi.Router) {
 				r.Use(middleware.Auth(tokenManager))
 				r.Post("/resend-verification", authHandler.ResendVerification)
+				r.Get("/2fa/status", authHandler.GetTwoFactorStatus)
+				r.Post("/2fa/setup", authHandler.SetupTwoFactor)
+				r.Post("/2fa/enable", authHandler.EnableTwoFactor)
+				r.Post("/2fa/disable", authHandler.DisableTwoFactor)
+				r.Post("/2fa/backup-codes/regenerate", authHandler.RegenerateBackupCodes)
 			})
 		})
 

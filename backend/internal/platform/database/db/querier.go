@@ -14,13 +14,19 @@ type Querier interface {
 	AddWorkspaceMember(ctx context.Context, arg AddWorkspaceMemberParams) (WorkspaceMember, error)
 	ConsumeAuthVerificationToken(ctx context.Context, arg ConsumeAuthVerificationTokenParams) (AuthVerificationToken, error)
 	ConsumeRefreshToken(ctx context.Context, id pgtype.UUID) (int64, error)
+	ConsumeUserBackupCode(ctx context.Context, arg ConsumeUserBackupCodeParams) (pgtype.UUID, error)
 	ConsumeWorkspaceInvitation(ctx context.Context, tokenHash string) (WorkspaceInvitation, error)
+	CountUnusedBackupCodes(ctx context.Context, userID pgtype.UUID) (int64, error)
 	CreateAuthVerificationToken(ctx context.Context, arg CreateAuthVerificationTokenParams) (AuthVerificationToken, error)
+	CreateBackupCode(ctx context.Context, arg CreateBackupCodeParams) error
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateRefreshTokenFamily(ctx context.Context, arg CreateRefreshTokenFamilyParams) (RefreshTokenFamily, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error)
 	CreateWorkspaceInvitation(ctx context.Context, arg CreateWorkspaceInvitationParams) (WorkspaceInvitation, error)
+	DeleteUserBackupCodes(ctx context.Context, userID pgtype.UUID) error
+	DisableUserTOTP(ctx context.Context, id pgtype.UUID) error
+	EnableUserTOTP(ctx context.Context, id pgtype.UUID) error
 	GetBrandKitByWorkspaceID(ctx context.Context, workspaceID pgtype.UUID) (BrandKit, error)
 	GetRefreshTokenWithFamilyByHash(ctx context.Context, tokenHash string) (GetRefreshTokenWithFamilyByHashRow, error)
 	GetUserByEmail(ctx context.Context, lower string) (User, error)
@@ -39,6 +45,7 @@ type Querier interface {
 	RevokeAllUserTokenFamilies(ctx context.Context, userID pgtype.UUID) error
 	RevokeRefreshTokenFamily(ctx context.Context, id pgtype.UUID) error
 	RevokeWorkspaceInvitation(ctx context.Context, arg RevokeWorkspaceInvitationParams) (int64, error)
+	SetUserPendingTOTPSecret(ctx context.Context, arg SetUserPendingTOTPSecretParams) error
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 	UpdateWorkspaceMemberRole(ctx context.Context, arg UpdateWorkspaceMemberRoleParams) (WorkspaceMember, error)
 	UpsertBrandKit(ctx context.Context, arg UpsertBrandKitParams) (BrandKit, error)

@@ -35,6 +35,16 @@ var (
 	ErrTokenReuseDetected       = errors.New("token reuse detected; session family revoked")
 	ErrVerificationTokenInvalid = errors.New("verification or reset token is invalid or expired")
 	ErrAlreadyVerified          = errors.New("email is already verified")
+	ErrTOTPAlreadyEnabled       = errors.New("two-factor authentication is already enabled")
+	ErrTOTPNotSetup             = errors.New("two-factor authentication has not been initialized")
+	ErrTOTPNotEnabled           = errors.New("two-factor authentication is not enabled")
+	ErrInvalidTOTPCode          = errors.New("invalid authenticator or backup code")
+	ErrInvalidMFAChallenge      = errors.New("two-factor authentication session expired; please sign in again")
+)
+
+const (
+	totpIssuer      = "MarketingAI"
+	backupCodeCount = 10
 )
 
 type UserDTO struct {
@@ -56,6 +66,27 @@ type SessionResult struct {
 	RefreshExpiresAt time.Time
 }
 
+type LoginOutcome struct {
+	MFARequired    bool
+	ChallengeToken string
+	Session        *SessionResult
+}
+
+type TOTPSetupDTO struct {
+	Secret     string `json:"secret"`
+	OTPAuthURL string `json:"otpauthUrl"`
+}
+
+type TOTPStatusDTO struct {
+	Enabled              bool  `json:"enabled"`
+	BackupCodesRemaining int64 `json:"backupCodesRemaining"`
+}
+
+type BackupCodesDTO struct {
+	Enabled     bool     `json:"enabled"`
+	BackupCodes []string `json:"backupCodes"`
+}
+
 type SessionMetadata struct {
 	DeviceName string
 	IPAddress  string
@@ -75,19 +106,28 @@ type Repository interface {
 	IssueVerificationToken(ctx context.Context, tokenID, userID uuid.UUID, tokenHash, tokenType string, expiresAt time.Time) error
 	CompletePasswordReset(ctx context.Context, tokenHash, newPasswordHash string) (uuid.UUID, error)
 	CompleteEmailVerification(ctx context.Context, tokenHash string) (uuid.UUID, error)
+
+	SetPendingTOTPSecret(ctx context.Context, userID uuid.UUID, encSecret []byte) error
+	EnableTOTPWithBackupCodes(ctx context.Context, userID uuid.UUID, codeIDs []uuid.UUID, codeHashes []string) error
+	ReplaceBackupCodes(ctx context.Context, userID uuid.UUID, codeIDs []uuid.UUID, codeHashes []string) error
+	DisableTOTP(ctx context.Context, userID uuid.UUID) error
+	ConsumeBackupCode(ctx context.Context, userID uuid.UUID, codeHash string) (bool, error)
+	CountUnusedBackupCodes(ctx context.Context, userID uuid.UUID) (int64, error)
 }
 
 type Service struct {
 	repo         Repository
 	tokenManager *token.TokenManager
 	mailer       mailer.Sender
+	totpEncKey   [32]byte
 }
 
-func NewService(repo Repository, tokenManager *token.TokenManager, mailerSender mailer.Sender) *Service {
+func NewService(repo Repository, tokenManager *token.TokenManager, mailerSender mailer.Sender, totpEncKey [32]byte) *Service {
 	return &Service{
 		repo:         repo,
 		tokenManager: tokenManager,
 		mailer:       mailerSender,
+		totpEncKey:   totpEncKey,
 	}
 }
 
@@ -140,7 +180,7 @@ func (s *Service) Register(ctx context.Context, email, password, fullName string
 	return s.issueNewSession(ctx, user, meta)
 }
 
-func (s *Service) Login(ctx context.Context, email, password string, meta SessionMetadata) (*SessionResult, error) {
+func (s *Service) Login(ctx context.Context, email, password string, meta SessionMetadata) (*LoginOutcome, error) {
 	email = strings.TrimSpace(strings.ToLower(email))
 	if email == "" || len(password) == 0 || len(password) > 128 {
 		return nil, ErrInvalidCredentials
@@ -159,7 +199,262 @@ func (s *Service) Login(ctx context.Context, email, password string, meta Sessio
 		return nil, ErrInvalidCredentials
 	}
 
+	if user.TotpEnabled {
+		userID := database.PgtypeToUUID(user.ID)
+		challengeToken, err := s.tokenManager.GenerateMFAChallengeToken(userID, user.Email)
+		if err != nil {
+			return nil, fmt.Errorf("failed to generate mfa challenge token: %w", err)
+		}
+		return &LoginOutcome{
+			MFARequired:    true,
+			ChallengeToken: challengeToken,
+		}, nil
+	}
+
+	session, err := s.issueNewSession(ctx, user, meta)
+	if err != nil {
+		return nil, err
+	}
+	return &LoginOutcome{
+		Session: session,
+	}, nil
+}
+
+func (s *Service) VerifyTwoFactorLogin(ctx context.Context, challengeToken, code string, meta SessionMetadata) (*SessionResult, error) {
+	if strings.TrimSpace(challengeToken) == "" {
+		return nil, ErrInvalidMFAChallenge
+	}
+
+	claims, err := s.tokenManager.VerifyMFAChallengeToken(challengeToken)
+	if err != nil {
+		return nil, ErrInvalidMFAChallenge
+	}
+
+	user, err := s.repo.GetUserByID(ctx, claims.UserID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load user: %w", err)
+	}
+	if user == nil || !user.TotpEnabled || len(user.TotpSecretEnc) == 0 {
+		return nil, ErrInvalidMFAChallenge
+	}
+
+	secretBytes, err := crypto.DecryptAESGCM(s.totpEncKey, user.TotpSecretEnc)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decrypt totp secret: %w", err)
+	}
+
+	ok, err := s.verifyTOTPOrBackupCode(ctx, claims.UserID, string(secretBytes), code)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrInvalidTOTPCode
+	}
+
 	return s.issueNewSession(ctx, user, meta)
+}
+
+func (s *Service) GetTwoFactorStatus(ctx context.Context, userID uuid.UUID) (*TOTPStatusDTO, error) {
+	user, err := s.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load user: %w", err)
+	}
+	if user == nil {
+		return nil, ErrInvalidCredentials
+	}
+
+	remaining, err := s.repo.CountUnusedBackupCodes(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to count backup codes: %w", err)
+	}
+
+	return &TOTPStatusDTO{
+		Enabled:              user.TotpEnabled,
+		BackupCodesRemaining: remaining,
+	}, nil
+}
+
+func (s *Service) SetupTwoFactor(ctx context.Context, userID uuid.UUID) (*TOTPSetupDTO, error) {
+	user, err := s.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load user: %w", err)
+	}
+	if user == nil {
+		return nil, ErrInvalidCredentials
+	}
+	if user.TotpEnabled {
+		return nil, ErrTOTPAlreadyEnabled
+	}
+
+	secret, err := crypto.GenerateTOTPSecret()
+	if err != nil {
+		return nil, err
+	}
+
+	encSecret, err := crypto.EncryptAESGCM(s.totpEncKey, []byte(secret))
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.repo.SetPendingTOTPSecret(ctx, userID, encSecret); err != nil {
+		return nil, fmt.Errorf("failed to persist totp secret: %w", err)
+	}
+
+	return &TOTPSetupDTO{
+		Secret:     secret,
+		OTPAuthURL: crypto.BuildOTPAuthURI(totpIssuer, user.Email, secret),
+	}, nil
+}
+
+func (s *Service) EnableTwoFactor(ctx context.Context, userID uuid.UUID, code string) (*BackupCodesDTO, error) {
+	user, err := s.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load user: %w", err)
+	}
+	if user == nil {
+		return nil, ErrInvalidCredentials
+	}
+	if user.TotpEnabled {
+		return nil, ErrTOTPAlreadyEnabled
+	}
+	if len(user.TotpSecretEnc) == 0 {
+		return nil, ErrTOTPNotSetup
+	}
+
+	secretBytes, err := crypto.DecryptAESGCM(s.totpEncKey, user.TotpSecretEnc)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decrypt pending totp secret: %w", err)
+	}
+
+	if !crypto.VerifyTOTPCode(string(secretBytes), code, time.Now().UTC()) {
+		return nil, ErrInvalidTOTPCode
+	}
+
+	plainCodes, hashes, codeIDs, err := generateBackupCodeBatch(backupCodeCount)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.repo.EnableTOTPWithBackupCodes(ctx, userID, codeIDs, hashes); err != nil {
+		return nil, fmt.Errorf("failed to activate totp: %w", err)
+	}
+
+	return &BackupCodesDTO{
+		Enabled:     true,
+		BackupCodes: plainCodes,
+	}, nil
+}
+
+func (s *Service) DisableTwoFactor(ctx context.Context, userID uuid.UUID, password, code string) error {
+	user, err := s.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("failed to load user: %w", err)
+	}
+	if user == nil {
+		return ErrInvalidCredentials
+	}
+	if !user.TotpEnabled || len(user.TotpSecretEnc) == 0 {
+		return ErrTOTPNotEnabled
+	}
+
+	if user.PasswordHash.Valid {
+		if len(password) == 0 || len(password) > 128 {
+			return ErrInvalidCredentials
+		}
+		valid, err := crypto.ComparePassword(password, user.PasswordHash.String)
+		if err != nil || !valid {
+			return ErrInvalidCredentials
+		}
+	}
+
+	secretBytes, err := crypto.DecryptAESGCM(s.totpEncKey, user.TotpSecretEnc)
+	if err != nil {
+		return fmt.Errorf("failed to decrypt totp secret: %w", err)
+	}
+
+	ok, err := s.verifyTOTPOrBackupCode(ctx, userID, string(secretBytes), code)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrInvalidTOTPCode
+	}
+
+	if err := s.repo.DisableTOTP(ctx, userID); err != nil {
+		return fmt.Errorf("failed to disable totp: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) RegenerateBackupCodes(ctx context.Context, userID uuid.UUID, code string) (*BackupCodesDTO, error) {
+	user, err := s.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load user: %w", err)
+	}
+	if user == nil {
+		return nil, ErrInvalidCredentials
+	}
+	if !user.TotpEnabled || len(user.TotpSecretEnc) == 0 {
+		return nil, ErrTOTPNotEnabled
+	}
+
+	secretBytes, err := crypto.DecryptAESGCM(s.totpEncKey, user.TotpSecretEnc)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decrypt totp secret: %w", err)
+	}
+
+	if !crypto.VerifyTOTPCode(string(secretBytes), code, time.Now().UTC()) {
+		return nil, ErrInvalidTOTPCode
+	}
+
+	plainCodes, hashes, codeIDs, err := generateBackupCodeBatch(backupCodeCount)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.repo.ReplaceBackupCodes(ctx, userID, codeIDs, hashes); err != nil {
+		return nil, fmt.Errorf("failed to regenerate backup codes: %w", err)
+	}
+
+	return &BackupCodesDTO{
+		Enabled:     true,
+		BackupCodes: plainCodes,
+	}, nil
+}
+
+func (s *Service) verifyTOTPOrBackupCode(ctx context.Context, userID uuid.UUID, secret, code string) (bool, error) {
+	if crypto.VerifyTOTPCode(secret, code, time.Now().UTC()) {
+		return true, nil
+	}
+
+	normalized := crypto.NormalizeBackupCode(code)
+	if len(normalized) == 8 {
+		consumed, err := s.repo.ConsumeBackupCode(ctx, userID, crypto.HashBackupCode(code))
+		if err != nil {
+			return false, fmt.Errorf("failed to verify backup code: %w", err)
+		}
+		if consumed {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
+func generateBackupCodeBatch(count int) ([]string, []string, []uuid.UUID, error) {
+	plain, hashes, err := crypto.GenerateBackupCodes(count)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	ids := make([]uuid.UUID, count)
+	for i := 0; i < count; i++ {
+		id, err := uuid.NewV7()
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("failed to generate backup code id: %w", err)
+		}
+		ids[i] = id
+	}
+	return plain, hashes, ids, nil
 }
 
 func (s *Service) RefreshSession(ctx context.Context, rawRefreshToken string) (*SessionResult, error) {

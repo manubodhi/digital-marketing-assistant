@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database/db"
@@ -262,4 +263,105 @@ func (r *SQLRepository) CompleteEmailVerification(ctx context.Context, tokenHash
 	}
 
 	return database.PgtypeToUUID(vt.UserID), nil
+}
+
+func (r *SQLRepository) SetPendingTOTPSecret(ctx context.Context, userID uuid.UUID, encSecret []byte) error {
+	return r.queries.SetUserPendingTOTPSecret(ctx, db.SetUserPendingTOTPSecretParams{
+		ID:            database.UUIDToPgtype(userID),
+		TotpSecretEnc: encSecret,
+	})
+}
+
+func (r *SQLRepository) EnableTOTPWithBackupCodes(ctx context.Context, userID uuid.UUID, codeIDs []uuid.UUID, codeHashes []string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	qtx := r.queries.WithTx(tx)
+	pgUserID := database.UUIDToPgtype(userID)
+
+	if err := qtx.EnableUserTOTP(ctx, pgUserID); err != nil {
+		return err
+	}
+	if err := qtx.DeleteUserBackupCodes(ctx, pgUserID); err != nil {
+		return err
+	}
+	if err := insertBackupCodes(ctx, qtx, pgUserID, codeIDs, codeHashes); err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
+}
+
+func (r *SQLRepository) ReplaceBackupCodes(ctx context.Context, userID uuid.UUID, codeIDs []uuid.UUID, codeHashes []string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	qtx := r.queries.WithTx(tx)
+	pgUserID := database.UUIDToPgtype(userID)
+
+	if err := qtx.DeleteUserBackupCodes(ctx, pgUserID); err != nil {
+		return err
+	}
+	if err := insertBackupCodes(ctx, qtx, pgUserID, codeIDs, codeHashes); err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
+}
+
+func insertBackupCodes(ctx context.Context, qtx *db.Queries, pgUserID pgtype.UUID, codeIDs []uuid.UUID, codeHashes []string) error {
+	for i := range codeHashes {
+		if err := qtx.CreateBackupCode(ctx, db.CreateBackupCodeParams{
+			ID:       database.UUIDToPgtype(codeIDs[i]),
+			UserID:   pgUserID,
+			CodeHash: codeHashes[i],
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *SQLRepository) DisableTOTP(ctx context.Context, userID uuid.UUID) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	qtx := r.queries.WithTx(tx)
+	pgUserID := database.UUIDToPgtype(userID)
+
+	if err := qtx.DeleteUserBackupCodes(ctx, pgUserID); err != nil {
+		return err
+	}
+	if err := qtx.DisableUserTOTP(ctx, pgUserID); err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
+}
+
+func (r *SQLRepository) ConsumeBackupCode(ctx context.Context, userID uuid.UUID, codeHash string) (bool, error) {
+	_, err := r.queries.ConsumeUserBackupCode(ctx, db.ConsumeUserBackupCodeParams{
+		UserID:   database.UUIDToPgtype(userID),
+		CodeHash: codeHash,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+func (r *SQLRepository) CountUnusedBackupCodes(ctx context.Context, userID uuid.UUID) (int64, error) {
+	return r.queries.CountUnusedBackupCodes(ctx, database.UUIDToPgtype(userID))
 }

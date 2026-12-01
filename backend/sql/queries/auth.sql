@@ -92,3 +92,41 @@ SET consumed_at = NOW()
 WHERE user_id = $1
   AND token_type = $2
   AND consumed_at IS NULL;
+
+-- name: SetUserPendingTOTPSecret :exec
+UPDATE users
+SET totp_secret_enc = $2, totp_enabled = FALSE, updated_at = NOW()
+WHERE id = $1;
+
+-- name: EnableUserTOTP :exec
+UPDATE users
+SET totp_enabled = TRUE, updated_at = NOW()
+WHERE id = $1 AND totp_secret_enc IS NOT NULL;
+
+-- name: DisableUserTOTP :exec
+UPDATE users
+SET totp_enabled = FALSE, totp_secret_enc = NULL, updated_at = NOW()
+WHERE id = $1;
+
+-- name: CreateBackupCode :exec
+INSERT INTO user_totp_backup_codes (
+    id, user_id, code_hash
+) VALUES (
+    $1, $2, $3
+);
+
+-- name: DeleteUserBackupCodes :exec
+DELETE FROM user_totp_backup_codes
+WHERE user_id = $1;
+
+-- name: ConsumeUserBackupCode :one
+UPDATE user_totp_backup_codes
+SET used_at = NOW()
+WHERE user_id = $1
+  AND code_hash = $2
+  AND used_at IS NULL
+RETURNING id;
+
+-- name: CountUnusedBackupCodes :one
+SELECT COUNT(*) FROM user_totp_backup_codes
+WHERE user_id = $1 AND used_at IS NULL;
