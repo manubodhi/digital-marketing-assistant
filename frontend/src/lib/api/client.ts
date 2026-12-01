@@ -5,7 +5,11 @@ export type AuthData = components['schemas']['AuthData'];
 export type WorkspaceSummary = components['schemas']['WorkspaceSummary'];
 export type RegisterRequest = components['schemas']['RegisterRequest'];
 export type LoginRequest = components['schemas']['LoginRequest'];
+export type ForgotPasswordRequest = components['schemas']['ForgotPasswordRequest'];
+export type ResetPasswordRequest = components['schemas']['ResetPasswordRequest'];
+export type VerifyEmailRequest = components['schemas']['VerifyEmailRequest'];
 export type CreateWorkspaceRequest = components['schemas']['CreateWorkspaceRequest'];
+export type MessageData = components['schemas']['MessageResponse']['data'];
 
 interface APIEnvelope<T> {
 	success: boolean;
@@ -20,6 +24,9 @@ export class APIClient {
 	private baseUrl: string;
 	private token: string | null = null;
 	private workspaceId: string | null = null;
+	private refreshPromise: Promise<AuthData | null> | null = null;
+	private onSessionRefreshed?: (data: AuthData) => void;
+	private onSessionExpired?: () => void;
 
 	constructor(baseUrl = 'http://localhost:8080/api/v1') {
 		this.baseUrl = baseUrl;
@@ -33,7 +40,19 @@ export class APIClient {
 		this.workspaceId = workspaceId;
 	}
 
-	private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+	setSessionHandlers(
+		onRefreshed: (data: AuthData) => void,
+		onExpired: () => void
+	) {
+		this.onSessionRefreshed = onRefreshed;
+		this.onSessionExpired = onExpired;
+	}
+
+	private async request<T>(
+		endpoint: string,
+		options: RequestInit = {},
+		allowRetry = true
+	): Promise<T> {
 		const headers: Record<string, string> = {
 			'Content-Type': 'application/json',
 			...(options.headers as Record<string, string>)
@@ -49,8 +68,26 @@ export class APIClient {
 
 		const res = await fetch(`${this.baseUrl}${endpoint}`, {
 			...options,
+			credentials: 'include',
 			headers
 		});
+
+		const isAuthPublicEndpoint =
+			endpoint === '/auth/login' ||
+			endpoint === '/auth/register' ||
+			endpoint === '/auth/refresh' ||
+			endpoint === '/auth/logout' ||
+			endpoint === '/auth/forgot-password' ||
+			endpoint === '/auth/reset-password' ||
+			endpoint === '/auth/verify-email';
+
+		if (res.status === 401 && allowRetry && !isAuthPublicEndpoint) {
+			const refreshed = await this.tryRefreshOnce();
+			if (refreshed) {
+				return this.request<T>(endpoint, options, false);
+			}
+			this.onSessionExpired?.();
+		}
 
 		let json: APIEnvelope<T> | null = null;
 		const contentType = res.headers.get('content-type') ?? '';
@@ -69,6 +106,32 @@ export class APIClient {
 		return json.data;
 	}
 
+	async tryRefreshOnce(): Promise<AuthData | null> {
+		if (this.refreshPromise) {
+			return this.refreshPromise;
+		}
+
+		this.refreshPromise = (async () => {
+			try {
+				const data = await this.request<AuthData>(
+					'/auth/refresh',
+					{ method: 'POST' },
+					false
+				);
+				this.token = data.accessToken;
+				this.onSessionRefreshed?.(data);
+				return data;
+			} catch {
+				this.token = null;
+				return null;
+			} finally {
+				this.refreshPromise = null;
+			}
+		})();
+
+		return this.refreshPromise;
+	}
+
 	async register(email: string, password: string, fullName: string): Promise<AuthData> {
 		const body: RegisterRequest = { email, password, fullName };
 		return this.request<AuthData>('/auth/register', {
@@ -82,6 +145,44 @@ export class APIClient {
 		return this.request<AuthData>('/auth/login', {
 			method: 'POST',
 			body: JSON.stringify(body)
+		});
+	}
+
+	async refresh(): Promise<AuthData> {
+		return this.request<AuthData>('/auth/refresh', { method: 'POST' }, false);
+	}
+
+	async logout(): Promise<MessageData> {
+		return this.request<MessageData>('/auth/logout', { method: 'POST' }, false);
+	}
+
+	async forgotPassword(email: string): Promise<MessageData> {
+		const body: ForgotPasswordRequest = { email };
+		return this.request<MessageData>('/auth/forgot-password', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async resetPassword(token: string, newPassword: string): Promise<MessageData> {
+		const body: ResetPasswordRequest = { token, newPassword };
+		return this.request<MessageData>('/auth/reset-password', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async verifyEmail(token: string): Promise<MessageData> {
+		const body: VerifyEmailRequest = { token };
+		return this.request<MessageData>('/auth/verify-email', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async resendVerification(): Promise<MessageData> {
+		return this.request<MessageData>('/auth/resend-verification', {
+			method: 'POST'
 		});
 	}
 
