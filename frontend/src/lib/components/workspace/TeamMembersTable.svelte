@@ -2,7 +2,13 @@
 	import type { WorkspaceMemberDTO } from '$lib/api/client';
 	import Button from '$lib/components/ui/Button.svelte';
 	import EmptyState from '$lib/components/ui/EmptyState.svelte';
+	import Select, { type SelectOption } from '$lib/components/ui/Select.svelte';
 	import { Shield, Trash2, Users } from 'lucide-svelte';
+
+	const roleOptions: SelectOption[] = [
+		{ value: 'member', label: 'Member' },
+		{ value: 'admin', label: 'Admin' }
+	];
 
 	interface Props {
 		members: WorkspaceMemberDTO[];
@@ -58,7 +64,7 @@
 	}
 </script>
 
-<section class="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+<section class="rounded-xl border border-border bg-card shadow-xs">
 	<div class="px-5 py-4 border-b border-border flex items-center justify-between">
 		<div class="space-y-0.5">
 			<h2 class="text-sm font-semibold text-foreground flex items-center gap-2">
@@ -108,19 +114,15 @@
 
 					<div class="flex items-center gap-2 shrink-0">
 						{#if canEditRole(member)}
-							<select
-								aria-label={`Role for ${member.email}`}
+							<Select
+								ariaLabel={`Role for ${member.email}`}
 								value={member.role}
+								options={roleOptions}
+								size="sm"
+								align="right"
 								disabled={isMutating}
-								onchange={(e) => {
-									const nextRole = (e.currentTarget as HTMLSelectElement).value as 'admin' | 'member';
-									onChangeRole(member.userId, nextRole);
-								}}
-								class="h-8 px-2.5 text-xs bg-background text-foreground border border-input rounded-md hover:border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-							>
-								<option value="member">Member</option>
-								<option value="admin">Admin</option>
-							</select>
+								onchange={(nextRole) => onChangeRole(member.userId, nextRole as 'admin' | 'member')}
+							/>
 						{/if}
 
 						{#if canRemove(member)}

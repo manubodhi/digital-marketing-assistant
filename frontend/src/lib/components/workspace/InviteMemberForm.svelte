@@ -1,7 +1,13 @@
 <script lang="ts">
 	import Button from '$lib/components/ui/Button.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
+	import Select, { type SelectOption } from '$lib/components/ui/Select.svelte';
 	import { UserPlus } from 'lucide-svelte';
+
+	const roleOptions: SelectOption[] = [
+		{ value: 'member', label: 'Member' },
+		{ value: 'admin', label: 'Admin' }
+	];
 
 	interface Props {
 		isSubmitting?: boolean;
@@ -57,18 +63,18 @@
 			disabled={isSubmitting}
 		/>
 
-		<div class="flex flex-col space-y-1.5 w-full text-left">
-			<label for="invite-role" class="text-xs font-medium text-foreground">Role</label>
-			<select
-				id="invite-role"
-				bind:value={role}
-				disabled={isSubmitting}
-				class="w-full h-[38px] px-3 text-sm bg-card text-foreground border border-input rounded-lg hover:border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-			>
-				<option value="member">Member</option>
-				<option value="admin">Admin</option>
-			</select>
-		</div>
+		<Select
+			id="invite-role"
+			label="Role"
+			value={role}
+			options={roleOptions}
+			size="md"
+			align="left"
+			disabled={isSubmitting}
+			onchange={(nextRole) => {
+				role = nextRole as 'admin' | 'member';
+			}}
+		/>
 
 		<Button type="submit" variant="primary" size="md" loading={isSubmitting}>
 			<span>Send Invite</span>

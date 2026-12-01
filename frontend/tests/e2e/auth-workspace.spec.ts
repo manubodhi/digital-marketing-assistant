@@ -665,13 +665,25 @@ test.describe('Milestone 3A & 3B Core Auth, Refresh & Recovery', () => {
 
 		// Invite teammate
 		await page.getByLabel(/Email Address/i).fill('alex@partner.com');
-		await page.getByLabel(/^Role$/i).selectOption('admin');
+		await page.getByLabel(/^Role$/i).click();
+		const inviteRoleListbox = page.getByRole('listbox', { name: /^Role$/i });
+		await expect(inviteRoleListbox).toBeVisible();
+		const invitePopoverBg = await inviteRoleListbox.evaluate(
+			(el) => getComputedStyle(el).backgroundColor
+		);
+		expect(invitePopoverBg).not.toBe('rgba(0, 0, 0, 0)');
+		expect(invitePopoverBg).not.toBe('transparent');
+		await inviteRoleListbox.getByRole('option', { name: 'Admin' }).click();
 		await page.getByRole('button', { name: /Send Invite/i }).click();
 		await expect(page.getByRole('status')).toContainText('Invitation sent to alex@partner.com');
 		await expect(page.getByText('alex@partner.com', { exact: true })).toBeVisible();
 
 		// Promote Bob Marketer to admin
-		await page.getByLabel('Role for bob@agency.com').selectOption('admin');
+		await page.getByRole('button', { name: 'Role for bob@agency.com' }).click();
+		await page
+			.getByRole('listbox', { name: 'Role for bob@agency.com' })
+			.getByRole('option', { name: 'Admin' })
+			.click();
 		await expect(page.getByRole('status')).toContainText('Updated role for Bob Marketer to admin');
 
 		// Revoke pending invitation
