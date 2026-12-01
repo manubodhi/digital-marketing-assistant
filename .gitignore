@@ -26,6 +26,8 @@ bin/
 # Testing & Coverage
 coverage/
 *.lcov
+test-results/
+playwright-report/
 
 # IDE & Editor
 .vscode/

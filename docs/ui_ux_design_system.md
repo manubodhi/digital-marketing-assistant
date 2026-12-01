@@ -5,8 +5,8 @@ id: DOC-004
 type: Design-System-Specification
 status: Accepted
 domain: Frontend Presentation, Theming, Component Tokens
-revision: 1.0
-last_updated: 2026-11-24
+revision: 1.1
+last_updated: 2026-12-01
 dependencies: [DOC-001, DOC-002]
 ```
 
@@ -21,10 +21,35 @@ dependencies: [DOC-001, DOC-002]
 
 ## 2. Color Palette & Semantic Tokens
 
-All UI widgets must use semantic CSS tokens instead of hardcoded hex values:
+All UI widgets must use semantic CSS tokens instead of hardcoded hex values.
+
+> [!IMPORTANT]
+> **Tailwind CSS v4 Integration Mandate:** Because Tailwind v4 does not automatically generate utility classes (`bg-popover`, `bg-card`, `bg-primary`, `border-border`, etc.) from bare CSS variables, `frontend/src/app.css` MUST declare an `@theme inline` block mapping every semantic token to `--color-*` and `--radius-*`, plus `@custom-variant dark (&:where(.dark, .dark *));`.
 
 ```css
-/* Design Tokens (HSL format for dynamic alpha blending) */
+/* Design Tokens (HSL format mapped via @theme inline for Tailwind v4) */
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+}
+
 :root {
   /* Light Mode */
   --background: 0 0% 100%;             /* Pure White */
@@ -50,12 +75,12 @@ All UI widgets must use semantic CSS tokens instead of hardcoded hex values:
 }
 
 .dark {
-  /* Dark Mode (High-contrast slate/zinc) */
+  /* Dark Mode (High-contrast slate/zinc with distinct surface elevation) */
   --background: 240 10% 3.9%;          /* Deep Charcoal #09090b */
   --foreground: 0 0% 98%;
-  --card: 240 10% 5.5%;                /* Elevated card background */
+  --card: 240 10% 6.5%;                /* Elevated card surface */
   --card-foreground: 0 0% 98%;
-  --popover: 240 10% 5.5%;
+  --popover: 240 10% 8.5%;             /* Distinct floating menu/dropdown surface */
   --popover-foreground: 0 0% 98%;
   --primary: 0 0% 98%;                 /* Crisp White action buttons */
   --primary-foreground: 240 5.9% 10%;
@@ -65,10 +90,10 @@ All UI widgets must use semantic CSS tokens instead of hardcoded hex values:
   --muted-foreground: 240 5% 64.9%;
   --accent: 240 3.7% 15.9%;
   --accent-foreground: 0 0% 98%;
-  --destructive: 0 62.8% 30.6%;
+  --destructive: 0 62.8% 45%;
   --destructive-foreground: 0 0% 98%;
-  --border: 240 3.7% 15.9%;
-  --input: 240 3.7% 15.9%;
+  --border: 240 3.7% 18%;
+  --input: 240 3.7% 18%;
   --ring: 240 4.9% 83.9%;
 }
 ```

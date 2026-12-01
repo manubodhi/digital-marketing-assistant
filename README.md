@@ -64,7 +64,7 @@ The project follows the **Optimized Knowledge Framework (OKF)** for dense, machi
 | **DOC-004** | [docs/ui_ux_design_system.md](docs/ui_ux_design_system.md) | Design System, Dark/Light Theme Tokens, Typography Scale & Widget States |
 | **DOC-005** | [docs/system_design_hld_lld.md](docs/system_design_hld_lld.md) | High-Level Design (HLD) & Low-Level Design (LLD) |
 | **DOC-006** | [docs/database_schema.md](docs/database_schema.md) | Production PostgreSQL DDL Schema, Foreign Keys & Indexes |
-| **DOC-007** | [docs/milestones_wbs.md](docs/milestones_wbs.md) | Work Breakdown Structure (WBS) & Task-Level Roadmap (Phases 1–6) |
+| **DOC-007** | [docs/milestones_wbs.md](docs/milestones_wbs.md) | Work Breakdown Structure (WBS) & Task-Level Roadmap (Milestones 1–10) |
 
 ---
 
@@ -90,8 +90,13 @@ The codebase enforces strict quality guardrails maintained by 7 specialized role
 ## 5. Current Project Status
 
 - [x] **Milestone 1:** Specifications, Theme & Architecture ([DOC-007](docs/milestones_wbs.md))
-- [ ] **Milestone 2:** Scaffolding, Tooling & Database Migrations *(In Progress)*
-- [ ] **Milestone 3:** Authentication & Multi-Tenant Workspaces (End-to-End)
-- [ ] **Milestone 4:** Brand Kit Studio & Asset Management
-- [ ] **Milestone 5:** AI Creative Engine (Posters, Banners, Copy)
-- [ ] **Milestone 6:** Organic Social Scheduler & Paid Ad Launcher
+- [x] **Milestone 2:** Scaffolding, Tooling & Database Migrations
+- [x] **Milestone 3A:** Core Auth, Multi-Tenant Workspaces & Playwright Baseline
+- [ ] **Milestone 3B:** Auth Hardening (Refresh Rotation, Password Reset, Email Activation, 2FA, OAuth) & Team Invites *(Next)*
+- [ ] **Milestone 4:** Brand Kit Studio & Asset Storage
+- [ ] **Milestone 5:** AI Creative Studio (Posters, Ad Copy & Instagram Reels)
+- [ ] **Milestone 6:** Account Connection Hub & Organic Social Scheduler
+- [ ] **Milestone 7:** Multi-Channel Paid Ad Launcher (Meta, Google, WhatsApp)
+- [ ] **Milestone 8:** Lead Generation Webhooks & WhatsApp CRM
+- [ ] **Milestone 9:** SEO Optimization Suite
+- [ ] **Milestone 10:** Unified Analytics Dashboard & Autonomous AI Optimizer

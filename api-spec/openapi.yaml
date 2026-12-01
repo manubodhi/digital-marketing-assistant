@@ -50,6 +50,8 @@ paths:
                 $ref: "#/components/schemas/AuthResponse"
         "400":
           $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
 
   /auth/login:
     post:
@@ -67,6 +69,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
         "401":
           $ref: "#/components/responses/ErrorResponse"
 
@@ -208,19 +212,34 @@ components:
 
     AuthResponse:
       type: object
+      required:
+        - success
+        - data
       properties:
         success:
           type: boolean
         data:
-          type: object
-          properties:
-            accessToken:
-              type: string
-            user:
-              $ref: "#/components/schemas/UserDTO"
+          $ref: "#/components/schemas/AuthData"
+
+    AuthData:
+      type: object
+      required:
+        - accessToken
+        - user
+      properties:
+        accessToken:
+          type: string
+        user:
+          $ref: "#/components/schemas/UserDTO"
 
     UserDTO:
       type: object
+      required:
+        - id
+        - email
+        - fullName
+        - isEmailVerified
+        - totpEnabled
       properties:
         id:
           type: string
@@ -236,6 +255,12 @@ components:
 
     WorkspaceSummary:
       type: object
+      required:
+        - id
+        - name
+        - slug
+        - role
+        - createdAt
       properties:
         id:
           type: string
@@ -247,6 +272,9 @@ components:
         role:
           type: string
           enum: [owner, admin, member]
+        createdAt:
+          type: string
+          format: date-time
 
     CreateWorkspaceRequest:
       type: object
@@ -319,12 +347,24 @@ components:
           type: string
         colors:
           type: object
+          properties:
+            primary:
+              type: string
+            secondary:
+              type: string
+            accent:
+              type: string
         logoUrl:
           type: string
         brandVoice:
           type: string
         fonts:
           type: object
+          properties:
+            heading:
+              type: string
+            body:
+              type: string
         updatedAt:
           type: string
           format: date-time
