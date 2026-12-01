@@ -5,11 +5,14 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
+	import { getSafeRedirect } from '$lib/utils/redirect';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/stores';
 	import { Sparkles } from 'lucide-svelte';
 
 	let isCheckingRedirect = $state(false);
 	let noWorkspaceFallback = $state(false);
+	let safeRedirect = $derived(getSafeRedirect($page.url.searchParams.get('redirect'), $page.url.origin));
 
 	async function redirectIfAuthenticated() {
 		if (!authStore.hasInitialized || !authStore.isAuthenticated) return;
@@ -19,6 +22,10 @@
 
 		isCheckingRedirect = true;
 		try {
+			if (safeRedirect) {
+				await goto(safeRedirect);
+				return;
+			}
 			if (workspaceStore.workspaces.length === 0) {
 				await workspaceStore.loadWorkspaces();
 			}
@@ -54,6 +61,10 @@
 	});
 
 	function handleSuccess() {
+		if (safeRedirect) {
+			goto(safeRedirect);
+			return;
+		}
 		if (workspaceStore.currentWorkspace) {
 			goto(`/${workspaceStore.currentWorkspace.id}/overview`);
 		} else {

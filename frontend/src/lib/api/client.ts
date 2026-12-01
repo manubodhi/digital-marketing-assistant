@@ -9,6 +9,11 @@ export type ForgotPasswordRequest = components['schemas']['ForgotPasswordRequest
 export type ResetPasswordRequest = components['schemas']['ResetPasswordRequest'];
 export type VerifyEmailRequest = components['schemas']['VerifyEmailRequest'];
 export type CreateWorkspaceRequest = components['schemas']['CreateWorkspaceRequest'];
+export type WorkspaceMemberDTO = components['schemas']['WorkspaceMemberDTO'];
+export type WorkspaceInvitationDTO = components['schemas']['WorkspaceInvitationDTO'];
+export type CreateInvitationRequest = components['schemas']['CreateInvitationRequest'];
+export type UpdateMemberRoleRequest = components['schemas']['UpdateMemberRoleRequest'];
+export type AcceptInvitationRequest = components['schemas']['AcceptInvitationRequest'];
 export type MessageData = components['schemas']['MessageResponse']['data'];
 
 interface APIEnvelope<T> {
@@ -75,7 +80,7 @@ export class APIClient {
 			headers['Authorization'] = `Bearer ${this.token}`;
 		}
 
-		if (this.workspaceId) {
+		if (this.workspaceId && !headers['X-Workspace-ID']) {
 			headers['X-Workspace-ID'] = this.workspaceId;
 		}
 
@@ -230,6 +235,66 @@ export class APIClient {
 	async createWorkspace(name: string, slug?: string): Promise<WorkspaceSummary> {
 		const body: CreateWorkspaceRequest = slug ? { name, slug } : { name };
 		return this.request<WorkspaceSummary>('/workspaces', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async listMembers(workspaceId: string): Promise<WorkspaceMemberDTO[]> {
+		return this.request<WorkspaceMemberDTO[]>(`/workspaces/${workspaceId}/members`, {
+			headers: { 'X-Workspace-ID': workspaceId }
+		});
+	}
+
+	async updateMemberRole(
+		workspaceId: string,
+		memberId: string,
+		role: UpdateMemberRoleRequest['role']
+	): Promise<WorkspaceMemberDTO> {
+		const body: UpdateMemberRoleRequest = { role };
+		return this.request<WorkspaceMemberDTO>(`/workspaces/${workspaceId}/members/${memberId}/role`, {
+			method: 'PUT',
+			headers: { 'X-Workspace-ID': workspaceId },
+			body: JSON.stringify(body)
+		});
+	}
+
+	async removeMember(workspaceId: string, memberId: string): Promise<MessageData> {
+		return this.request<MessageData>(`/workspaces/${workspaceId}/members/${memberId}`, {
+			method: 'DELETE',
+			headers: { 'X-Workspace-ID': workspaceId }
+		});
+	}
+
+	async listInvitations(workspaceId: string): Promise<WorkspaceInvitationDTO[]> {
+		return this.request<WorkspaceInvitationDTO[]>(`/workspaces/${workspaceId}/invitations`, {
+			headers: { 'X-Workspace-ID': workspaceId }
+		});
+	}
+
+	async createInvitation(
+		workspaceId: string,
+		email: string,
+		role: CreateInvitationRequest['role']
+	): Promise<WorkspaceInvitationDTO> {
+		const body: CreateInvitationRequest = { email, role };
+		return this.request<WorkspaceInvitationDTO>(`/workspaces/${workspaceId}/invitations`, {
+			method: 'POST',
+			headers: { 'X-Workspace-ID': workspaceId },
+			body: JSON.stringify(body)
+		});
+	}
+
+	async revokeInvitation(workspaceId: string, invitationId: string): Promise<MessageData> {
+		return this.request<MessageData>(`/workspaces/${workspaceId}/invitations/${invitationId}`, {
+			method: 'DELETE',
+			headers: { 'X-Workspace-ID': workspaceId }
+		});
+	}
+
+	async acceptInvitation(token: string): Promise<WorkspaceSummary> {
+		const body: AcceptInvitationRequest = { token };
+		return this.request<WorkspaceSummary>('/workspaces/invitations/accept', {
 			method: 'POST',
 			body: JSON.stringify(body)
 		});

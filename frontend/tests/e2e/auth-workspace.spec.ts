@@ -53,6 +53,53 @@ async function setupMockAPI(context: BrowserContext): Promise<MockAPIController>
 	let refreshCallCount = 0;
 	let reuseDetected = false;
 
+	const membersByWorkspace = new Map<
+		string,
+		Array<{
+			userId: string;
+			email: string;
+			fullName: string;
+			role: 'owner' | 'admin' | 'member';
+			joinedAt: string;
+		}>
+	>();
+
+	const invitationsByWorkspace = new Map<
+		string,
+		Array<{
+			id: string;
+			workspaceId: string;
+			email: string;
+			role: 'admin' | 'member';
+			expiresAt: string;
+			createdAt: string;
+		}>
+	>();
+
+	const ensureDefaultMembers = (wsId: string) => {
+		if (!membersByWorkspace.has(wsId)) {
+			membersByWorkspace.set(wsId, [
+				{
+					userId: currentUser.id,
+					email: currentUser.email,
+					fullName: currentUser.fullName,
+					role: 'owner',
+					joinedAt: '2026-12-01T10:00:00Z'
+				},
+				{
+					userId: '00000000-0000-7000-8000-000000000002',
+					email: 'bob@agency.com',
+					fullName: 'Bob Marketer',
+					role: 'member',
+					joinedAt: '2026-12-01T10:02:00Z'
+				}
+			]);
+		}
+		if (!invitationsByWorkspace.has(wsId)) {
+			invitationsByWorkspace.set(wsId, []);
+		}
+	};
+
 	const fulfillJson = (
 		route: Route,
 		status: number,
@@ -295,9 +342,120 @@ async function setupMockAPI(context: BrowserContext): Promise<MockAPIController>
 				createdAt: '2026-12-01T10:05:00Z'
 			};
 			workspaces.unshift(created);
+			ensureDefaultMembers(created.id);
 			return fulfillJson(route, 201, {
 				success: true,
 				data: created
+			});
+		}
+
+		if (url.endsWith('/workspaces/invitations/accept') && method === 'POST') {
+			const body = route.request().postDataJSON();
+			if (body?.token !== 'valid-invite-token') {
+				return fulfillJson(route, 400, {
+					success: false,
+					error: { code: 'INVALID_INVITATION', message: 'Invalid or expired invitation token' }
+				});
+			}
+			const joinedWs = {
+				id: '33333333-3333-7333-8333-333333333333',
+				name: 'Partner Agency',
+				slug: 'partner-agency',
+				role: 'admin',
+				createdAt: '2026-12-01T10:10:00Z'
+			};
+			if (!workspaces.some((w) => w.id === joinedWs.id)) {
+				workspaces.unshift(joinedWs);
+			}
+			ensureDefaultMembers(joinedWs.id);
+			return fulfillJson(route, 200, {
+				success: true,
+				data: joinedWs
+			});
+		}
+
+		const membersMatch = url.match(/\/workspaces\/([^/]+)\/members$/);
+		if (membersMatch && method === 'GET') {
+			const wsId = membersMatch[1];
+			ensureDefaultMembers(wsId);
+			return fulfillJson(route, 200, {
+				success: true,
+				data: membersByWorkspace.get(wsId) ?? []
+			});
+		}
+
+		const roleMatch = url.match(/\/workspaces\/([^/]+)\/members\/([^/]+)\/role$/);
+		if (roleMatch && method === 'PUT') {
+			const [, wsId, memberId] = roleMatch;
+			ensureDefaultMembers(wsId);
+			const body = route.request().postDataJSON();
+			const members = membersByWorkspace.get(wsId) ?? [];
+			const target = members.find((m) => m.userId === memberId);
+			if (!target) {
+				return fulfillJson(route, 404, {
+					success: false,
+					error: { code: 'NOT_FOUND', message: 'Member not found' }
+				});
+			}
+			target.role = body.role;
+			return fulfillJson(route, 200, {
+				success: true,
+				data: target
+			});
+		}
+
+		const removeMemberMatch = url.match(/\/workspaces\/([^/]+)\/members\/([^/]+)$/);
+		if (removeMemberMatch && method === 'DELETE') {
+			const [, wsId, memberId] = removeMemberMatch;
+			ensureDefaultMembers(wsId);
+			const next = (membersByWorkspace.get(wsId) ?? []).filter((m) => m.userId !== memberId);
+			membersByWorkspace.set(wsId, next);
+			return fulfillJson(route, 200, {
+				success: true,
+				data: { message: 'Member removed from workspace' }
+			});
+		}
+
+		const invitationsMatch = url.match(/\/workspaces\/([^/]+)\/invitations$/);
+		if (invitationsMatch && method === 'GET') {
+			const wsId = invitationsMatch[1];
+			ensureDefaultMembers(wsId);
+			return fulfillJson(route, 200, {
+				success: true,
+				data: invitationsByWorkspace.get(wsId) ?? []
+			});
+		}
+		if (invitationsMatch && method === 'POST') {
+			const wsId = invitationsMatch[1];
+			ensureDefaultMembers(wsId);
+			const body = route.request().postDataJSON();
+			const existing = (invitationsByWorkspace.get(wsId) ?? []).filter(
+				(inv) => inv.email.toLowerCase() !== String(body.email).toLowerCase()
+			);
+			const createdInvite = {
+				id: `inv-${existing.length + 1}`,
+				workspaceId: wsId,
+				email: String(body.email).toLowerCase(),
+				role: body.role as 'admin' | 'member',
+				expiresAt: '2026-12-08T10:00:00Z',
+				createdAt: '2026-12-01T10:15:00Z'
+			};
+			invitationsByWorkspace.set(wsId, [createdInvite, ...existing]);
+			return fulfillJson(route, 201, {
+				success: true,
+				data: createdInvite
+			});
+		}
+
+		const revokeInviteMatch = url.match(/\/workspaces\/([^/]+)\/invitations\/([^/]+)$/);
+		if (revokeInviteMatch && method === 'DELETE') {
+			const [, wsId, invId] = revokeInviteMatch;
+			ensureDefaultMembers(wsId);
+			const next = (invitationsByWorkspace.get(wsId) ?? []).filter((inv) => inv.id !== invId);
+			invitationsByWorkspace.set(wsId, next);
+			return fulfillJson(route, 200, {
+				success: true,
+				data: { message: 'Invitation revoked' }
 			});
 		}
 
@@ -484,5 +642,84 @@ test.describe('Milestone 3A & 3B Core Auth, Refresh & Recovery', () => {
 		await expect(page).toHaveURL(/\/login$/);
 		await expect(tab2).toHaveURL(/\/login$/);
 		expect(mock.getCurrentRefreshToken()).toBeNull();
+	});
+
+	test('team management: invite teammate, promote role, revoke invite, remove member', async ({
+		page,
+		context
+	}) => {
+		await setupMockAPI(context);
+
+		await page.goto('/register');
+		await page.getByLabel(/Full Name/i).fill('Jane Doe');
+		await page.getByLabel(/Work Email/i).fill('jane@agency.com');
+		await page.getByLabel(/Password/i).fill('password123');
+		await page.getByRole('button', { name: /Create Account/i }).click();
+		await expect(page).toHaveURL(/\/overview$/);
+
+		// Navigate via sidebar link to Team page
+		await page.getByRole('link', { name: /^Team$/i }).click();
+		await expect(page).toHaveURL(/\/team$/);
+		await expect(page.getByRole('heading', { name: 'Team & Access Control' })).toBeVisible();
+		await expect(page.getByText('Bob Marketer')).toBeVisible();
+
+		// Invite teammate
+		await page.getByLabel(/Email Address/i).fill('alex@partner.com');
+		await page.getByLabel(/^Role$/i).selectOption('admin');
+		await page.getByRole('button', { name: /Send Invite/i }).click();
+		await expect(page.getByRole('status')).toContainText('Invitation sent to alex@partner.com');
+		await expect(page.getByText('alex@partner.com', { exact: true })).toBeVisible();
+
+		// Promote Bob Marketer to admin
+		await page.getByLabel('Role for bob@agency.com').selectOption('admin');
+		await expect(page.getByRole('status')).toContainText('Updated role for Bob Marketer to admin');
+
+		// Revoke pending invitation
+		await page.getByRole('button', { name: /^Revoke$/i }).click();
+		await expect(page.getByRole('status')).toContainText('Invitation revoked.');
+		await expect(page.getByText('alex@partner.com')).toHaveCount(0);
+
+		// Remove Bob Marketer
+		await page.getByRole('button', { name: /^Remove$/i }).click();
+		await expect(page.getByRole('status')).toContainText('Member removed from workspace.');
+		await expect(page.getByText('Bob Marketer')).toHaveCount(0);
+	});
+
+	test('accept workspace invitation redirects unauthenticated user through login back to workspace', async ({
+		page,
+		context
+	}) => {
+		await setupMockAPI(context);
+
+		// Register first so the user already owns an existing workspace, then sign out
+		await page.goto('/register');
+		await page.getByLabel(/Full Name/i).fill('Jane Doe');
+		await page.getByLabel(/Work Email/i).fill('jane@agency.com');
+		await page.getByLabel(/Password/i).fill('password123');
+		await page.getByRole('button', { name: /Create Account/i }).click();
+		await expect(page).toHaveURL(/\/overview$/);
+		await page.getByRole('button', { name: /Sign Out/i }).click();
+		await expect(page).toHaveURL(/\/login$/);
+
+		// Open invite link while signed out -> prompts sign in with safe redirect param
+		await page.goto('/accept-invite?token=valid-invite-token');
+		await expect(page.getByText(/Sign in to accept your workspace invitation/i)).toBeVisible();
+
+		await page.getByRole('link', { name: /Sign In to Accept/i }).click();
+		await expect(page).toHaveURL(/\/login\?redirect=/);
+
+		await page.getByLabel(/Work Email/i).fill('jane@agency.com');
+		await page.getByLabel(/^Password/i).fill('password123');
+		await page.getByRole('button', { name: /Sign In/i }).click();
+
+		// Must return to /accept-invite?token=valid-invite-token instead of existing workspace overview
+		await expect(page).toHaveURL(/\/accept-invite\?token=valid-invite-token$/);
+		await expect(page.getByRole('button', { name: /Accept Invitation/i })).toBeVisible();
+
+		await page.getByRole('button', { name: /Accept Invitation/i }).click();
+		await expect(page.getByRole('status')).toContainText('Welcome to Partner Agency!');
+
+		await page.getByRole('button', { name: /Open Workspace/i }).click();
+		await expect(page).toHaveURL(/\/33333333-3333-7333-8333-333333333333\/overview$/);
 	});
 });
