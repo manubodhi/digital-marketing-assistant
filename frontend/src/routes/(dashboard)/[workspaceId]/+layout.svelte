@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import WorkspaceSwitcher from '$lib/components/workspace/WorkspaceSwitcher.svelte';
+	import ThemeToggle from '$lib/components/ui/ThemeToggle.svelte';
+	import Skeleton from '$lib/components/ui/Skeleton.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { page } from '$app/stores';
@@ -15,8 +18,46 @@
 
 	let { children } = $props();
 
+	let isReady = $state(false);
 	let currentPath = $derived($page.url.pathname);
 	let wsId = $derived(workspaceStore.currentWorkspace?.id || $page.params.workspaceId);
+
+	onMount(async () => {
+		if (!authStore.isAuthenticated) {
+			goto('/login');
+			return;
+		}
+
+		if (workspaceStore.workspaces.length === 0) {
+			await workspaceStore.loadWorkspaces();
+		}
+
+		const paramId = $page.params.workspaceId;
+		if (paramId && !workspaceStore.selectWorkspace(paramId)) {
+			if (workspaceStore.currentWorkspace) {
+				goto(`/${workspaceStore.currentWorkspace.id}/overview`);
+				return;
+			}
+			goto('/');
+			return;
+		}
+
+		isReady = true;
+	});
+
+	$effect(() => {
+		if (!isReady) return;
+		const paramId = $page.params.workspaceId;
+		if (paramId && workspaceStore.currentWorkspace?.id !== paramId) {
+			if (!workspaceStore.selectWorkspace(paramId) && workspaceStore.currentWorkspace) {
+				goto(`/${workspaceStore.currentWorkspace.id}/overview`);
+			}
+		}
+	});
+
+	function handleWorkspaceSwitch(workspaceId: string) {
+		goto(`/${workspaceId}/overview`);
+	}
 
 	function handleLogout() {
 		authStore.logout();
@@ -88,6 +129,7 @@
 				type="button"
 				onclick={handleLogout}
 				title="Sign Out"
+				aria-label="Sign Out"
 				class="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-destructive cursor-pointer transition-colors"
 			>
 				<LogOut class="w-4 h-4" />
@@ -100,18 +142,33 @@
 		<!-- Top Bar -->
 		<header class="h-14 px-6 border-b border-border bg-card flex items-center justify-between shrink-0">
 			<div class="flex items-center gap-4">
-				<WorkspaceSwitcher />
+				<WorkspaceSwitcher onSwitch={handleWorkspaceSwitch} />
 			</div>
 
-			<div class="flex items-center gap-2 text-xs text-muted-foreground">
-				<span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-				<span>Connected</span>
+			<div class="flex items-center gap-3 text-xs text-muted-foreground">
+				<div class="flex items-center gap-2">
+					<span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+					<span>Connected</span>
+				</div>
+				<ThemeToggle />
 			</div>
 		</header>
 
 		<!-- Content View -->
 		<main class="flex-1 p-8 overflow-y-auto max-w-7xl">
-			{@render children()}
+			{#if !isReady}
+				<div class="space-y-6">
+					<Skeleton class="h-8 w-56" />
+					<div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+						<Skeleton class="h-24 w-full" />
+						<Skeleton class="h-24 w-full" />
+						<Skeleton class="h-24 w-full" />
+						<Skeleton class="h-24 w-full" />
+					</div>
+				</div>
+			{:else}
+				{@render children()}
+			{/if}
 		</main>
 	</div>
 </div>

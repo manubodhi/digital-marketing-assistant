@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-	import { Sparkles, Palette, Megaphone, TrendingUp } from 'lucide-svelte';
+	import { Sparkles, Palette } from 'lucide-svelte';
 </script>
 
 <div class="space-y-8">

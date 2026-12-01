@@ -1,12 +1,6 @@
-import { apiClient } from '$lib/api/client';
+import { apiClient, type WorkspaceSummary } from '$lib/api/client';
 
-export interface Workspace {
-	id: string;
-	name: string;
-	slug: string;
-	role: string;
-	createdAt: string;
-}
+export type Workspace = WorkspaceSummary;
 
 export class WorkspaceStore {
 	workspaces = $state<Workspace[]>([]);
@@ -17,12 +11,12 @@ export class WorkspaceStore {
 	hasWorkspaces = $derived<boolean>(this.workspaces.length > 0);
 
 	constructor() {
-		// Restore active workspace ID from localStorage if available
+		// Restore active workspace from localStorage if available
 		if (typeof window !== 'undefined') {
 			const saved = localStorage.getItem('dma_active_workspace');
 			if (saved) {
 				try {
-					this.currentWorkspace = JSON.parse(saved);
+					this.currentWorkspace = JSON.parse(saved) as Workspace;
 					if (this.currentWorkspace) {
 						apiClient.setWorkspaceId(this.currentWorkspace.id);
 					}
@@ -39,18 +33,23 @@ export class WorkspaceStore {
 
 		try {
 			const list = await apiClient.listWorkspaces();
-			this.workspaces = list.map((w) => ({
-				id: w.id,
-				name: w.name,
-				slug: w.slug,
-				role: w.role,
-				createdAt: w.created_at
-			}));
+			this.workspaces = list;
 
-			// Auto-select first workspace if none currently selected
-			if (!this.currentWorkspace && this.workspaces.length > 0) {
-				this.selectWorkspace(this.workspaces[0].id);
+			if (this.workspaces.length === 0) {
+				this.clearSelection();
+				return;
 			}
+
+			// Sync or auto-select first workspace
+			if (this.currentWorkspace) {
+				const refreshed = list.find((w) => w.id === this.currentWorkspace?.id);
+				if (refreshed) {
+					this.selectWorkspace(refreshed.id);
+					return;
+				}
+			}
+
+			this.selectWorkspace(this.workspaces[0].id);
 		} catch (err) {
 			this.errorMessage = (err as Error).message;
 		} finally {
@@ -58,7 +57,7 @@ export class WorkspaceStore {
 		}
 	}
 
-	selectWorkspace(id: string): void {
+	selectWorkspace(id: string): boolean {
 		const found = this.workspaces.find((w) => w.id === id);
 		if (found) {
 			this.currentWorkspace = found;
@@ -66,7 +65,9 @@ export class WorkspaceStore {
 			if (typeof window !== 'undefined') {
 				localStorage.setItem('dma_active_workspace', JSON.stringify(found));
 			}
+			return true;
 		}
+		return false;
 	}
 
 	async createWorkspace(name: string, slug?: string): Promise<Workspace | null> {
@@ -74,15 +75,7 @@ export class WorkspaceStore {
 		this.errorMessage = null;
 
 		try {
-			const created = await apiClient.createWorkspace(name, slug);
-			const ws: Workspace = {
-				id: created.id,
-				name: created.name,
-				slug: created.slug,
-				role: created.role,
-				createdAt: created.created_at
-			};
-
+			const ws = await apiClient.createWorkspace(name, slug);
 			this.workspaces = [ws, ...this.workspaces];
 			this.selectWorkspace(ws.id);
 			return ws;
@@ -94,14 +87,18 @@ export class WorkspaceStore {
 		}
 	}
 
-	clear(): void {
-		this.workspaces = [];
+	clearSelection(): void {
 		this.currentWorkspace = null;
-		this.errorMessage = null;
 		apiClient.setWorkspaceId(null);
 		if (typeof window !== 'undefined') {
 			localStorage.removeItem('dma_active_workspace');
 		}
+	}
+
+	clear(): void {
+		this.workspaces = [];
+		this.errorMessage = null;
+		this.clearSelection();
 	}
 }
 

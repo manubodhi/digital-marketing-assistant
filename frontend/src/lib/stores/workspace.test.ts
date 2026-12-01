@@ -23,14 +23,14 @@ describe('WorkspaceStore (Svelte 5 Runes)', () => {
 				name: 'Workspace One',
 				slug: 'workspace-one',
 				role: 'owner',
-				created_at: '2026-01-01'
+				createdAt: '2026-01-01T00:00:00Z'
 			},
 			{
 				id: 'ws-2',
 				name: 'Workspace Two',
 				slug: 'workspace-two',
 				role: 'member',
-				created_at: '2026-01-02'
+				createdAt: '2026-01-02T00:00:00Z'
 			}
 		]);
 
@@ -41,13 +41,29 @@ describe('WorkspaceStore (Svelte 5 Runes)', () => {
 		expect(store.currentWorkspace?.id).toBe('ws-1');
 	});
 
+	it('should clear stale selection when loadWorkspaces returns empty list', async () => {
+		store.currentWorkspace = {
+			id: 'ws-stale',
+			name: 'Stale',
+			slug: 'stale',
+			role: 'owner',
+			createdAt: ''
+		};
+		vi.spyOn(apiClient, 'listWorkspaces').mockResolvedValueOnce([]);
+
+		await store.loadWorkspaces();
+
+		expect(store.workspaces).toHaveLength(0);
+		expect(store.currentWorkspace).toBeNull();
+	});
+
 	it('should create workspace, prepend to list, and select it', async () => {
 		vi.spyOn(apiClient, 'createWorkspace').mockResolvedValueOnce({
 			id: 'ws-new',
 			name: 'Brand Agency',
 			slug: 'brand-agency',
 			role: 'owner',
-			created_at: '2026-01-03'
+			createdAt: '2026-01-03T00:00:00Z'
 		});
 
 		const ws = await store.createWorkspace('Brand Agency');
@@ -57,16 +73,28 @@ describe('WorkspaceStore (Svelte 5 Runes)', () => {
 		expect(store.currentWorkspace?.name).toBe('Brand Agency');
 	});
 
+	it('should capture errorMessage when workspace creation fails', async () => {
+		vi.spyOn(apiClient, 'createWorkspace').mockRejectedValueOnce(new Error('Network error'));
+
+		const ws = await store.createWorkspace('Broken');
+
+		expect(ws).toBeNull();
+		expect(store.errorMessage).toBe('Network error');
+		expect(store.isLoading).toBe(false);
+	});
+
 	it('should allow switching between workspaces', async () => {
 		store.workspaces = [
 			{ id: 'ws-1', name: 'Alpha', slug: 'alpha', role: 'owner', createdAt: '' },
 			{ id: 'ws-2', name: 'Beta', slug: 'beta', role: 'admin', createdAt: '' }
 		];
 
-		store.selectWorkspace('ws-2');
+		expect(store.selectWorkspace('ws-2')).toBe(true);
 		expect(store.currentWorkspace?.name).toBe('Beta');
 
-		store.selectWorkspace('ws-1');
+		expect(store.selectWorkspace('ws-1')).toBe(true);
 		expect(store.currentWorkspace?.name).toBe('Alpha');
+
+		expect(store.selectWorkspace('ws-unknown')).toBe(false);
 	});
 });

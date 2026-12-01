@@ -19,13 +19,13 @@ describe('AuthStore (Svelte 5 Runes)', () => {
 
 	it('should successfully login and set user session', async () => {
 		vi.spyOn(apiClient, 'login').mockResolvedValueOnce({
-			access_token: 'mock-jwt-token',
+			accessToken: 'mock-jwt-token',
 			user: {
 				id: 'mock-uuid',
 				email: 'test@example.com',
-				full_name: 'Test Marketer',
-				is_email_verified: true,
-				totp_enabled: false
+				fullName: 'Test Marketer',
+				isEmailVerified: true,
+				totpEnabled: false
 			}
 		});
 
@@ -34,6 +34,7 @@ describe('AuthStore (Svelte 5 Runes)', () => {
 		expect(success).toBe(true);
 		expect(store.isAuthenticated).toBe(true);
 		expect(store.user?.email).toBe('test@example.com');
+		expect(store.user?.fullName).toBe('Test Marketer');
 		expect(store.accessToken).toBe('mock-jwt-token');
 		expect(store.errorMessage).toBeNull();
 	});
@@ -51,13 +52,13 @@ describe('AuthStore (Svelte 5 Runes)', () => {
 
 	it('should clear session on logout', async () => {
 		vi.spyOn(apiClient, 'login').mockResolvedValueOnce({
-			access_token: 'mock-jwt-token',
+			accessToken: 'mock-jwt-token',
 			user: {
 				id: 'mock-uuid',
 				email: 'test@example.com',
-				full_name: 'Test Marketer',
-				is_email_verified: true,
-				totp_enabled: false
+				fullName: 'Test Marketer',
+				isEmailVerified: true,
+				totpEnabled: false
 			}
 		});
 

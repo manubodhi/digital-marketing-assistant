@@ -27,7 +27,10 @@
 
 <form onsubmit={handleSubmit} class="space-y-4 w-full">
 	{#if authStore.errorMessage}
-		<div class="p-3 text-xs rounded-lg bg-destructive/10 text-destructive border border-destructive/20">
+		<div
+			role="alert"
+			class="p-3 text-xs rounded-lg bg-destructive/10 text-destructive border border-destructive/20"
+		>
 			{authStore.errorMessage}
 		</div>
 	{/if}

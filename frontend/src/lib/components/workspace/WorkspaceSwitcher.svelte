@@ -2,6 +2,12 @@
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { Building2, ChevronDown, Plus, Check } from 'lucide-svelte';
 
+	interface Props {
+		onSwitch?: (workspaceId: string) => void;
+	}
+
+	let { onSwitch }: Props = $props();
+
 	let isOpen = $state(false);
 	let isCreating = $state(false);
 	let newWorkspaceName = $state('');
@@ -22,6 +28,7 @@
 	function handleSelect(id: string) {
 		workspaceStore.selectWorkspace(id);
 		closeDropdown();
+		onSwitch?.(id);
 	}
 
 	async function handleCreate(e: SubmitEvent) {
@@ -31,11 +38,12 @@
 		if (created) {
 			newWorkspaceName = '';
 			closeDropdown();
+			onSwitch?.(created.id);
 		}
 	}
 
 	function handleWindowClick(e: MouseEvent) {
-		if (isOpen && containerEl && !containerEl.contains(e.target as Node)) {
+		if (isOpen && containerEl && !e.composedPath().includes(containerEl)) {
 			closeDropdown();
 		}
 	}
@@ -66,7 +74,7 @@
 
 	{#if isOpen}
 		<div
-			role="listbox"
+			data-testid="workspace-popover"
 			class="absolute left-0 mt-1.5 w-64 rounded-xl border border-border bg-popover text-popover-foreground shadow-xl z-50 p-1.5 space-y-1"
 		>
 			<div class="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -78,7 +86,7 @@
 					No workspaces found
 				</div>
 			{:else}
-				<div class="max-h-48 overflow-y-auto space-y-0.5">
+				<div role="listbox" aria-label="Workspaces" class="max-h-48 overflow-y-auto space-y-0.5">
 					{#each workspaceStore.workspaces as ws (ws.id)}
 						<button
 							type="button"
@@ -103,7 +111,10 @@
 				{#if !isCreating}
 					<button
 						type="button"
-						onclick={() => (isCreating = true)}
+						onclick={(e) => {
+							e.stopPropagation();
+							isCreating = true;
+						}}
 						class="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
 					>
 						<Plus class="w-3.5 h-3.5" />
@@ -113,6 +124,7 @@
 					<form onsubmit={handleCreate} class="p-1 space-y-2">
 						<input
 							type="text"
+							aria-label="New workspace name"
 							placeholder="Workspace name"
 							bind:value={newWorkspaceName}
 							class="w-full px-2 py-1.5 text-xs bg-background text-foreground border border-input rounded-md focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
@@ -121,7 +133,10 @@
 						<div class="flex items-center justify-end gap-1.5">
 							<button
 								type="button"
-								onclick={() => (isCreating = false)}
+								onclick={(e) => {
+									e.stopPropagation();
+									isCreating = false;
+								}}
 								class="px-2 py-1 text-[10px] rounded hover:bg-muted text-muted-foreground cursor-pointer"
 							>
 								Cancel

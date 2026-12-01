@@ -1,12 +1,6 @@
-import { apiClient } from '$lib/api/client';
+import { apiClient, type UserDTO } from '$lib/api/client';
 
-export interface User {
-	id: string;
-	email: string;
-	fullName: string;
-	isEmailVerified: boolean;
-	totpEnabled: boolean;
-}
+export type User = UserDTO;
 
 export class AuthStore {
 	user = $state<User | null>(null);
@@ -24,7 +18,7 @@ export class AuthStore {
 			if (savedToken && savedUser) {
 				try {
 					this.accessToken = savedToken;
-					this.user = JSON.parse(savedUser);
+					this.user = JSON.parse(savedUser) as User;
 					apiClient.setToken(savedToken);
 				} catch {
 					this.logout();
@@ -39,13 +33,7 @@ export class AuthStore {
 
 		try {
 			const res = await apiClient.register(email, password, fullName);
-			this.setSession(res.access_token, {
-				id: res.user.id,
-				email: res.user.email,
-				fullName: res.user.full_name,
-				isEmailVerified: res.user.is_email_verified,
-				totpEnabled: res.user.totp_enabled
-			});
+			this.setSession(res.accessToken, res.user);
 			return true;
 		} catch (err) {
 			this.errorMessage = (err as Error).message;
@@ -61,13 +49,7 @@ export class AuthStore {
 
 		try {
 			const res = await apiClient.login(email, password);
-			this.setSession(res.access_token, {
-				id: res.user.id,
-				email: res.user.email,
-				fullName: res.user.full_name,
-				isEmailVerified: res.user.is_email_verified,
-				totpEnabled: res.user.totp_enabled
-			});
+			this.setSession(res.accessToken, res.user);
 			return true;
 		} catch (err) {
 			this.errorMessage = (err as Error).message;
