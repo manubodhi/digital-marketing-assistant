@@ -43,13 +43,23 @@
 		required
 	/>
 
-	<Input
-		type="password"
-		label="Password"
-		placeholder="••••••••"
-		bind:value={password}
-		required
-	/>
+	<div class="space-y-1.5">
+		<div class="flex items-center justify-end">
+			<a
+				href="/forgot-password"
+				class="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors"
+			>
+				Forgot password?
+			</a>
+		</div>
+		<Input
+			type="password"
+			label="Password"
+			placeholder="••••••••"
+			bind:value={password}
+			required
+		/>
+	</div>
 
 	<Button type="submit" variant="primary" size="lg" loading={authStore.isLoading} disabled={authStore.isLoading}>
 		<span>Sign In</span>
