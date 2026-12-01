@@ -5,8 +5,8 @@ id: DOC-007
 type: Milestone-WBS-Specification
 status: Active
 domain: Project Management, Execution Order, Task Breakdown
-revision: 1.0
-last_updated: 2026-11-24
+revision: 2.0
+last_updated: 2026-12-01
 dependencies: [DOC-001, DOC-002, DOC-003, DOC-004, DOC-005, DOC-006]
 ```
 
@@ -18,18 +18,23 @@ To ensure zero rework and strict adherence to invariants, tasks must be executed
 
 ```mermaid
 flowchart LR
-    M1["Phase 1: Specs & Design Lock"] --> M2["Phase 2: Scaffolding & DB Migrations"]
-    M2 --> M3["Phase 3: Auth & Tenant Workspaces"]
-    M3 --> M4["Phase 4: Brand Kit Studio"]
-    M4 --> M5["Phase 5: AI Creative Engine"]
-    M5 --> M6["Phase 6: Organic Scheduler & Ads"]
+    M1["M1: Specs & Design"] --> M2["M2: Scaffolding & DB"]
+    M2 --> M3A["M3A: Core Auth, Workspaces & Playwright"]
+    M3A --> M3B["M3B: Auth Hardening & Invites"]
+    M3B --> M4["M4: Brand Kit & Storage"]
+    M4 --> M5["M5: AI Creative Studio (Posters, Copy & Reels)"]
+    M5 --> M6["M6: Connection Hub & Social Scheduler"]
+    M6 --> M7["M7: Multi-Channel Paid Ads"]
+    M7 --> M8["M8: Lead Gen & WhatsApp CRM"]
+    M8 --> M9["M9: SEO Suite"]
+    M9 --> M10["M10: Unified Analytics & AI Optimizer"]
 ```
 
 ---
 
 ## 2. Granular Task Breakdown by Milestone
 
-### Milestone 1: Specifications, Theme & Architecture (CURRENT)
+### Milestone 1: Specifications, Theme & Architecture (COMPLETE)
 - [x] **TASK-1.1**: Define technology stack rationale & trade-offs ([DOC-001](file:///Users/manoranjan/Projects/Learning/digital-marketing-assistant/docs/tech_stack_decision.md)).
 - [x] **TASK-1.2**: Define backend architecture, state management & invariants ([DOC-002](file:///Users/manoranjan/Projects/Learning/digital-marketing-assistant/docs/architecture_decisions.md)).
 - [x] **TASK-1.3**: Establish Topological Knowledge Graph & Graphify Registry ([DOC-003](file:///Users/manoranjan/Projects/Learning/digital-marketing-assistant/docs/GRAPH.md)).
@@ -50,38 +55,79 @@ flowchart LR
 
 ---
 
-### Milestone 3: Authentication & Multi-Tenant Workspaces (End-to-End)
-- [x] **TASK-3.1**: Implement `backend/internal/auth` (User registration, login, bcrypt/Argon2id, JWT generation) + unit tests in `auth/service_test.go`.
-- [x] **TASK-3.2**: Implement `backend/internal/workspace` (Create workspace, list user workspaces, membership RBAC) + unit tests.
-- [x] **TASK-3.3**: Implement JWT Auth & Workspace Guard Middleware (`internal/platform/middleware/`).
-- [x] **TASK-3.4**: Implement Svelte 5 Auth Store (`frontend/src/lib/stores/auth.svelte.ts`) + unit tests in `auth.test.ts`.
-- [x] **TASK-3.5**: Implement Svelte 5 Workspace Store (`frontend/src/lib/stores/workspace.svelte.ts`) + unit tests.
-- [x] **TASK-3.6**: Build Login, Register, and Workspace Switcher UI widgets adhering to DOC-004 tokens.
-- [ ] **TASK-3.7**: Run security audit (`security_analyst`) and code review (`code_reviewer`) before commit.
+### Milestone 3A: Core Auth, Workspaces & Playwright E2E Baseline (COMPLETE)
+- [x] **TASK-3A.1**: Implement `backend/internal/auth` (Register, Login, Argon2id, UUIDv7, JWT) + unit tests in `auth/service_test.go`.
+- [x] **TASK-3A.2**: Implement `backend/internal/workspace` (Create, List, Membership RBAC) + unit tests in `workspace/service_test.go`.
+- [x] **TASK-3A.3**: Implement JWT Auth & Workspace Guard Middleware (`internal/platform/middleware/`) + unit tests.
+- [x] **TASK-3A.4**: Implement Svelte 5 Auth & Workspace Stores (`auth.svelte.ts`, `workspace.svelte.ts`) + Vitest unit tests.
+- [x] **TASK-3A.5**: Build Login, Register, WorkspaceSwitcher, and Dashboard Shell UI widgets + fix Tailwind v4 `@theme inline` token compilation.
+- [x] **TASK-3A.6**: Align `api-spec/openapi.yaml` ↔ Go DTO JSON tags ↔ typed `client.ts` (`paths`/`components`) and regenerate `types.ts`.
+- [x] **TASK-3A.7**: Add dashboard auth redirect guard, workspace-switch route navigation, Light/Dark `ThemeStore` toggle, and `Skeleton` / `EmptyState` baseline widgets (`DOC-004`).
+- [x] **TASK-3A.8**: Install `@playwright/test` and add E2E smoke suite (Register → Auto-Workspace → Overview → Opaque Popover check → Theme Toggle → Login/Logout).
+- [x] **TASK-3A.9**: Run `security_analyst` audit and `code_reviewer` sign-off before merging `feat/auth-workspaces` to `main`.
 
 ---
 
-### Milestone 4: Brand Kit Studio & Asset Management
-- [ ] **TASK-4.1**: Implement `backend/internal/brandkit` (Get, Upsert Brand Kit) + unit tests with mock repo.
-- [ ] **TASK-4.2**: Implement `frontend/src/lib/stores/brand-kit.svelte.ts` + unit tests in `brand-kit.test.ts`.
-- [ ] **TASK-4.3**: Build UI widgets: `PaletteEditor.svelte`, `LogoUploader.svelte`, `VoiceSelector.svelte`.
-- [ ] **TASK-4.4**: Assemble Brand Kit management view in `routes/(dashboard)/[workspaceId]/brand-kit/+page.svelte`.
-- [ ] **TASK-4.5**: Run QA contract test & security tenant verification.
+### Milestone 3B: Auth Hardening, Session Lifecycle & Team Collaboration (NEXT)
+- [ ] **TASK-3B.1**: Implement RFC 6819 Refresh Token Rotation with Token Family Tracking & Reuse Detection (`refresh_token_families`, `refresh_tokens`, `httpOnly` cookie, `/api/v1/auth/refresh`, `/api/v1/auth/logout`) + `client.ts` 401 auto-refresh interceptor.
+- [ ] **TASK-3B.2**: Implement Email Activation & Forgot/Reset Password (`auth_verification_tokens`, `internal/platform/mailer`, `/verify-email`, `/forgot-password`, `/reset-password` UI + unit tests).
+- [ ] **TASK-3B.3**: Implement Workspace Member Invitations & RBAC Management (`002_workspace_invitations.sql`, invite/accept/revoke, role change, Team Settings UI).
+- [ ] **TASK-3B.4**: Implement 2FA (TOTP RFC 6238 with AES-256-GCM encrypted secret + `user_totp_backup_codes`, Security Settings & login 2FA challenge UI).
+- [ ] **TASK-3B.5**: Implement Google & Facebook OAuth 2.0 Login (`user_identities`, OAuth callback & account linking).
+- [ ] **TASK-3B.6**: Add Go unit tests, Vitest store tests, Playwright E2E coverage, security audit & code review.
 
 ---
 
-### Milestone 5: AI Creative Engine (Festival/Daily Posters & Copy)
-- [ ] **TASK-5.1**: Implement AI Prompt & Vision Service in Go (calling Gemini/Ideogram API with brand colors, logo, and copy).
-- [ ] **TASK-5.2**: Image compositing worker (overlaying brand vector logo and promotional text onto background).
-- [ ] **TASK-5.3**: Creatives repository & API routes (`/api/v1/workspaces/{id}/creatives`).
-- [ ] **TASK-5.4**: Svelte 5 Creative Studio UI: Festival/Event presets (Diwali, New Year, Sale), preview canvas, multi-aspect ratio export (1:1, 9:16).
-- [ ] **TASK-5.5**: Unit tests and end-to-end integration tests.
+### Milestone 4: Brand Kit Studio & Asset Storage
+- [ ] **TASK-4.1**: Implement object storage abstraction (`internal/platform/storage` for local/S3-compatible logo & creative uploads).
+- [ ] **TASK-4.2**: Implement `backend/internal/brandkit` (Get, Upsert Brand Kit behind `TenantGuard`) + unit tests with mock repo.
+- [ ] **TASK-4.3**: Implement `frontend/src/lib/stores/brand-kit.svelte.ts` + Vitest tests in `brand-kit.test.ts`.
+- [ ] **TASK-4.4**: Build UI widgets (`PaletteEditor.svelte`, `LogoUploader.svelte`, `VoiceSelector.svelte`) with DOC-004 skeletons/empty/error states and assemble `routes/(dashboard)/[workspaceId]/brand-kit/+page.svelte`.
+- [ ] **TASK-4.5**: Add Playwright E2E tests, run QA contract check, security tenant isolation audit & code review.
 
 ---
 
-### Milestone 6: Organic Social Scheduler & Paid Ad Launcher
-- [ ] **TASK-6.1**: Meta OAuth integration (Instagram & Facebook Pages connect flow).
-- [ ] **TASK-6.2**: Background scheduler worker in Go (polling `scheduled_posts` via goroutines).
-- [ ] **TASK-6.3**: Meta Marketing API integration for Paid Ads (Click-to-WhatsApp and Lead Generation).
-- [ ] **TASK-6.4**: SvelteKit Social Calendar View (`routes/(dashboard)/[workspaceId]/calendar/+page.svelte`).
-- [ ] **TASK-6.5**: Full regression test suite execution and final code review.
+### Milestone 5: AI Creative Studio (Posters, Copy & Reels)
+- [ ] **TASK-5.1**: Add migration `003_creatives_media_and_copy.sql` (`media_type`, `video_url`, `thumbnail_url`, `copy_variants` JSONB) and update `sqlc` queries.
+- [ ] **TASK-5.2**: Implement AI Prompt & Vision Service in Go (Gemini/Ideogram API with brand colors, logo, and voice) + AI Ad Copy & Hashtag variant generator.
+- [ ] **TASK-5.3**: Implement image compositing worker (overlaying vector logo, offer text, and CTA onto backgrounds across `1:1`, `4:5`, `9:16`, `16:9`).
+- [ ] **TASK-5.4**: Implement async Instagram Reels / short-form video generation pipeline and preview player.
+- [ ] **TASK-5.5**: Build Creative Studio UI (`creatives.svelte.ts`, Festival/Daily presets for Diwali/New Year/Sale, preview canvas, copy variants) + Go/Vitest/Playwright E2E tests.
+
+---
+
+### Milestone 6: Account Connection Hub & Organic Social Scheduler
+- [ ] **TASK-6.1**: Implement Account Connection Hub (`/connections`) for **Meta (Facebook Pages)**, **Instagram Business**, **Google Ads**, and **WhatsApp Business Cloud API** (`social_accounts` encrypted tokens).
+- [ ] **TASK-6.2**: Implement Token Status & Expiry Monitoring (health badges, refresh alerts, reconnect/disconnect endpoints).
+- [ ] **TASK-6.3**: Add migration `004_scheduler_enhancements.sql` (`social_account_id`, `caption_override`, `external_post_id`, `retry_count`) and Go background scheduler worker with retry backoff.
+- [ ] **TASK-6.4**: Build Visual Social Calendar UI (`routes/(dashboard)/[workspaceId]/calendar/+page.svelte`, `calendar.svelte.ts`) + unit & Playwright E2E tests.
+
+---
+
+### Milestone 7: Multi-Channel Paid Ad Launcher
+- [ ] **TASK-7.1**: Implement `backend/internal/campaigns` behind `TenantGuard` supporting **Meta Ads** (Traffic, Lead Gen), **Google Ads** (Search & PMax), and **WhatsApp Ads / Click-to-WhatsApp** (greeting templates).
+- [ ] **TASK-7.2**: Build Campaign Builder, budget/audience selector, and pause/resume controls in `routes/(dashboard)/[workspaceId]/campaigns/+page.svelte` (`campaigns.svelte.ts`).
+- [ ] **TASK-7.3**: Add provider mock contract tests, Vitest tests, Playwright E2E tests, and security audit.
+
+---
+
+### Milestone 8: Lead Generation Webhooks & WhatsApp CRM
+- [ ] **TASK-8.1**: Add migration `005_leads_crm.sql` (`leads`, `lead_activities`, `whatsapp_auto_replies`, `webhook_events`).
+- [ ] **TASK-8.2**: Implement Meta Instant Lead Form webhook (`GET` verify + `POST` `X-Hub-Signature-256` signature validation + tenant routing).
+- [ ] **TASK-8.3**: Implement WhatsApp Cloud API instant lead notifications & configurable auto-replies.
+- [ ] **TASK-8.4**: Build Incoming Leads CRM Table UI (`routes/(dashboard)/[workspaceId]/leads/+page.svelte`) with status pipeline, filtering, and CSV export + tests.
+
+---
+
+### Milestone 9: SEO Optimization Suite
+- [ ] **TASK-9.1**: Add migration `006_seo_suite.sql` (`seo_keywords`, `seo_articles`).
+- [ ] **TASK-9.2**: Implement `backend/internal/seo` domain: Keyword Scout, AI Blog/Article Generator (brand-voice aligned), and On-Page SEO Checklist & Scorer.
+- [ ] **TASK-9.3**: Build SEO Studio UI (`routes/(dashboard)/[workspaceId]/seo/+page.svelte`, `seo.svelte.ts`) + unit & Playwright E2E tests.
+
+---
+
+### Milestone 10: Unified Analytics Dashboard & Autonomous AI Optimizer
+- [ ] **TASK-10.1**: Add migration `007_analytics_optimizer.sql` (`campaign_metrics_daily`, `ai_recommendations`) and background metrics sync worker across Meta, Google, WhatsApp, Organic, and Leads.
+- [ ] **TASK-10.2**: Replace static `/overview` placeholders with live Unified Analytics Dashboard (spend, CTR, CPL, ROAS, engagement, date filters, export).
+- [ ] **TASK-10.3**: Implement Autonomous AI Optimizer (ad fatigue/anomaly detection, budget & creative recommendations with approve/dismiss or auto-rules).
+- [ ] **TASK-10.4**: Execute full regression suite (Go + Vitest + Playwright E2E), security audit, and final code review.
