@@ -1,0 +1,15 @@
+{
+  "_comment": "Copy to local.json (gitignored) for local overrides. Keep all ClientSecrets and AccessTokens in .env (never here).",
+  "integrations": {
+    "oauth": {
+      "google": {
+        "mode": "mock",
+        "redirectUrl": "http://localhost:5173/oauth/callback/google"
+      },
+      "facebook": {
+        "mode": "mock",
+        "redirectUrl": "http://localhost:5173/oauth/callback/facebook"
+      }
+    }
+  }
+}

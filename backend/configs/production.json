@@ -1,0 +1,12 @@
+{
+  "integrations": {
+    "oauth": {
+      "google": {
+        "mode": "disabled"
+      },
+      "facebook": {
+        "mode": "disabled"
+      }
+    }
+  }
+}

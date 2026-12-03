@@ -1,0 +1,29 @@
+{
+  "port": "8080",
+  "frontendUrl": "http://localhost:5173",
+  "corsAllowedOrigins": [
+    "http://localhost:5173",
+    "http://localhost:3000",
+    "http://127.0.0.1:4173"
+  ],
+  "integrations": {
+    "mailer": {
+      "mode": "log",
+      "fromAddress": "no-reply@marketingai.local"
+    },
+    "oauth": {
+      "google": {
+        "mode": "disabled",
+        "displayName": "Google",
+        "redirectUrl": "http://localhost:5173/oauth/callback/google",
+        "scopes": ["openid", "email", "profile"]
+      },
+      "facebook": {
+        "mode": "disabled",
+        "displayName": "Facebook",
+        "redirectUrl": "http://localhost:5173/oauth/callback/facebook",
+        "scopes": ["email", "public_profile"]
+      }
+    }
+  }
+}
