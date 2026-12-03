@@ -79,12 +79,12 @@ flowchart LR
 
 ---
 
-### Milestone 4: Brand Kit Studio & Asset Storage
-- [ ] **TASK-4.1**: Implement object storage abstraction (`internal/platform/storage` for local/S3-compatible logo & creative uploads).
-- [ ] **TASK-4.2**: Implement `backend/internal/brandkit` (Get, Upsert Brand Kit behind `TenantGuard`) + unit tests with mock repo.
-- [ ] **TASK-4.3**: Implement `frontend/src/lib/stores/brand-kit.svelte.ts` + Vitest tests in `brand-kit.test.ts`.
-- [ ] **TASK-4.4**: Build UI widgets (`PaletteEditor.svelte`, `LogoUploader.svelte`, `VoiceSelector.svelte`) with DOC-004 skeletons/empty/error states and assemble `routes/(dashboard)/[workspaceId]/brand-kit/+page.svelte`.
-- [ ] **TASK-4.5**: Add Playwright E2E tests, run QA contract check, security tenant isolation audit & code review.
+### Milestone 4: Brand Kit Studio & Asset Storage (COMPLETE)
+- [x] **TASK-4.1**: Implement object storage abstraction (`internal/platform/storage` for local/S3-compatible logo & creative uploads).
+- [x] **TASK-4.2**: Implement `backend/internal/brandkit` (Get, Upsert Brand Kit behind `TenantGuard`) + unit tests with mock repo.
+- [x] **TASK-4.3**: Implement `frontend/src/lib/stores/brand-kit.svelte.ts` + Vitest tests in `brand-kit.test.ts`.
+- [x] **TASK-4.4**: Build UI widgets (`PaletteEditor.svelte`, `LogoUploader.svelte`, `VoiceSelector.svelte`) with DOC-004 skeletons/empty/error states and assemble `routes/(dashboard)/[workspaceId]/brand-kit/+page.svelte`.
+- [x] **TASK-4.5**: Add Playwright E2E tests, run QA contract check, security tenant isolation audit & code review.
 
 ---
 

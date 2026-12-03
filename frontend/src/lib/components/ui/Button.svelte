@@ -31,7 +31,7 @@
 
 	const sizeClasses = {
 		sm: 'h-8 px-3 text-xs rounded-md',
-		md: 'h-9 px-4 text-sm rounded-lg',
+		md: 'h-[38px] px-4 text-sm rounded-lg',
 		lg: 'h-11 px-6 text-sm font-medium rounded-lg'
 	};
 </script>
@@ -40,7 +40,7 @@
 	{type}
 	disabled={disabled || loading}
 	{onclick}
-	class="inline-flex items-center justify-center font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:pointer-events-none cursor-pointer {variantClasses[variant]} {sizeClasses[size]}"
+	class="inline-flex items-center justify-center shrink-0 whitespace-nowrap font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:pointer-events-none cursor-pointer {variantClasses[variant]} {sizeClasses[size]}"
 >
 	{#if loading}
 		<svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-current" fill="none" viewBox="0 0 24 24">

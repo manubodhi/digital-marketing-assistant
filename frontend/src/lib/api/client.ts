@@ -28,6 +28,11 @@ export type WorkspaceInvitationDTO = components['schemas']['WorkspaceInvitationD
 export type CreateInvitationRequest = components['schemas']['CreateInvitationRequest'];
 export type UpdateMemberRoleRequest = components['schemas']['UpdateMemberRoleRequest'];
 export type AcceptInvitationRequest = components['schemas']['AcceptInvitationRequest'];
+export type BrandKitDTO = components['schemas']['BrandKitDTO'];
+export type BrandKitColors = components['schemas']['BrandKitColors'];
+export type BrandKitFonts = components['schemas']['BrandKitFonts'];
+export type UpsertBrandKitRequest = components['schemas']['UpsertBrandKitRequest'];
+export type BrandKitLogoData = components['schemas']['BrandKitLogoData'];
 export type MessageData = components['schemas']['MessageResponse']['data'];
 
 interface APIEnvelope<T> {
@@ -86,7 +91,7 @@ export class APIClient {
 		allowRetry = true
 	): Promise<T> {
 		const headers: Record<string, string> = {
-			'Content-Type': 'application/json',
+			...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
 			...(options.headers as Record<string, string>)
 		};
 
@@ -400,6 +405,39 @@ export class APIClient {
 			method: 'POST',
 			body: JSON.stringify(body)
 		});
+	}
+
+	async getBrandKit(workspaceId: string): Promise<BrandKitDTO> {
+		return this.request<BrandKitDTO>(`/workspaces/${encodeURIComponent(workspaceId)}/brand-kit`, {
+			headers: {
+				'X-Workspace-ID': workspaceId
+			}
+		});
+	}
+
+	async upsertBrandKit(workspaceId: string, body: UpsertBrandKitRequest): Promise<BrandKitDTO> {
+		return this.request<BrandKitDTO>(`/workspaces/${encodeURIComponent(workspaceId)}/brand-kit`, {
+			method: 'PUT',
+			headers: {
+				'X-Workspace-ID': workspaceId
+			},
+			body: JSON.stringify(body)
+		});
+	}
+
+	async uploadBrandKitLogo(workspaceId: string, file: File): Promise<BrandKitLogoData> {
+		const formData = new FormData();
+		formData.append('logo', file);
+		return this.request<BrandKitLogoData>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/brand-kit/logo`,
+			{
+				method: 'POST',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				},
+				body: formData
+			}
+		);
 	}
 }
 

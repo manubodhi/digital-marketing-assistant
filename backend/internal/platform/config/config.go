@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -23,6 +24,7 @@ var (
 	ErrMockProviderInProd       = errors.New("mock integration mode is forbidden in production")
 	ErrIncompleteProviderConfig = errors.New("live OAuth provider requires clientId, clientSecret, and redirectUrl")
 	ErrInsecureRedirectURL      = errors.New("live OAuth redirectUrl must use https:// outside development")
+	ErrInvalidStorageConfig     = errors.New("invalid storage configuration")
 )
 
 type IntegrationMode string
@@ -38,6 +40,18 @@ type MailerConfig struct {
 	FromAddress string `json:"fromAddress"`
 }
 
+type StorageConfig struct {
+	Mode            string `json:"mode"` // local | s3
+	LocalDir        string `json:"localDir"`
+	PublicBaseURL   string `json:"publicBaseUrl"`
+	MaxUploadBytes  int64  `json:"maxUploadBytes"`
+	S3Endpoint      string `json:"s3Endpoint,omitempty"`
+	S3Bucket        string `json:"s3Bucket,omitempty"`
+	S3Region        string `json:"s3Region,omitempty"`
+	S3AccessKeyID   string `json:"-"`
+	S3SecretKey     string `json:"-"`
+}
+
 type OAuthProviderConfig struct {
 	Mode         IntegrationMode `json:"mode"`
 	DisplayName  string          `json:"displayName"`
@@ -51,8 +65,9 @@ type OAuthProviderConfig struct {
 }
 
 type IntegrationsConfig struct {
-	Mailer MailerConfig                   `json:"mailer"`
-	OAuth  map[string]OAuthProviderConfig `json:"oauth"`
+	Mailer  MailerConfig                   `json:"mailer"`
+	Storage StorageConfig                  `json:"storage"`
+	OAuth   map[string]OAuthProviderConfig `json:"oauth"`
 }
 
 type Config struct {
@@ -166,6 +181,22 @@ func (c *Config) Validate() error {
 		}
 	}
 
+	switch c.Integrations.Storage.Mode {
+	case "local":
+		if strings.TrimSpace(c.Integrations.Storage.LocalDir) == "" || strings.TrimSpace(c.Integrations.Storage.PublicBaseURL) == "" {
+			return fmt.Errorf("%w: local storage requires localDir and publicBaseUrl", ErrInvalidStorageConfig)
+		}
+	case "s3":
+		s := c.Integrations.Storage
+		if strings.TrimSpace(s.S3Endpoint) == "" || strings.TrimSpace(s.S3Bucket) == "" ||
+			strings.TrimSpace(s.S3AccessKeyID) == "" || strings.TrimSpace(s.S3SecretKey) == "" ||
+			strings.TrimSpace(s.PublicBaseURL) == "" {
+			return fmt.Errorf("%w: s3 storage requires endpoint, bucket, publicBaseUrl, and credentials", ErrInvalidStorageConfig)
+		}
+	default:
+		return fmt.Errorf("%w: unsupported storage mode %q", ErrInvalidStorageConfig, c.Integrations.Storage.Mode)
+	}
+
 	return nil
 }
 
@@ -183,10 +214,11 @@ func (c *Config) RedactedSummary() string {
 	}
 
 	return fmt.Sprintf(
-		"env=%s port=%s mailer=%s oauth=[%s]",
+		"env=%s port=%s mailer=%s storage=%s oauth=[%s]",
 		c.Environment,
 		c.Port,
 		c.Integrations.Mailer.Mode,
+		c.Integrations.Storage.Mode,
 		strings.Join(oauthStates, ","),
 	)
 }
@@ -208,6 +240,13 @@ func defaultConfig(env string) *Config {
 			Mailer: MailerConfig{
 				Mode:        "log",
 				FromAddress: "no-reply@marketingai.local",
+			},
+			Storage: StorageConfig{
+				Mode:           "local",
+				LocalDir:       "uploads",
+				PublicBaseURL:  "http://localhost:8080/uploads",
+				MaxUploadBytes: 5 * 1024 * 1024,
+				S3Region:       "us-east-1",
 			},
 			OAuth: map[string]OAuthProviderConfig{
 				"google": {
@@ -272,6 +311,36 @@ func applyEnvOverrides(cfg *Config, getEnv func(string) string) {
 		cfg.Integrations.Mailer.FromAddress = mailerFrom
 	}
 
+	if storageMode := strings.TrimSpace(strings.ToLower(getEnv("STORAGE_MODE"))); storageMode != "" {
+		cfg.Integrations.Storage.Mode = storageMode
+	}
+	if localDir := strings.TrimSpace(getEnv("STORAGE_LOCAL_DIR")); localDir != "" {
+		cfg.Integrations.Storage.LocalDir = localDir
+	}
+	if publicBase := strings.TrimRight(strings.TrimSpace(getEnv("STORAGE_PUBLIC_BASE_URL")), "/"); publicBase != "" {
+		cfg.Integrations.Storage.PublicBaseURL = publicBase
+	}
+	if rawMax := strings.TrimSpace(getEnv("STORAGE_MAX_UPLOAD_BYTES")); rawMax != "" {
+		if parsed, err := strconv.ParseInt(rawMax, 10, 64); err == nil && parsed > 0 {
+			cfg.Integrations.Storage.MaxUploadBytes = parsed
+		}
+	}
+	if endpoint := strings.TrimRight(strings.TrimSpace(getEnv("STORAGE_S3_ENDPOINT")), "/"); endpoint != "" {
+		cfg.Integrations.Storage.S3Endpoint = endpoint
+	}
+	if bucket := strings.TrimSpace(getEnv("STORAGE_S3_BUCKET")); bucket != "" {
+		cfg.Integrations.Storage.S3Bucket = bucket
+	}
+	if region := strings.TrimSpace(getEnv("STORAGE_S3_REGION")); region != "" {
+		cfg.Integrations.Storage.S3Region = region
+	}
+	if accessKey := strings.TrimSpace(getEnv("STORAGE_S3_ACCESS_KEY_ID")); accessKey != "" {
+		cfg.Integrations.Storage.S3AccessKeyID = accessKey
+	}
+	if secretKey := strings.TrimSpace(getEnv("STORAGE_S3_SECRET_ACCESS_KEY")); secretKey != "" {
+		cfg.Integrations.Storage.S3SecretKey = secretKey
+	}
+
 	for name, provider := range cfg.Integrations.OAuth {
 		prefix := "OAUTH_" + strings.ToUpper(name) + "_"
 		if mode := strings.TrimSpace(strings.ToLower(getEnv(prefix + "MODE"))); mode != "" {
@@ -332,8 +401,9 @@ func applyJSONLayer(cfg *Config, path string) error {
 	}
 
 	type rawIntegrations struct {
-		Mailer *MailerConfig                   `json:"mailer"`
-		OAuth  map[string]OAuthProviderConfig  `json:"oauth"`
+		Mailer  *MailerConfig                  `json:"mailer"`
+		Storage *StorageConfig                 `json:"storage"`
+		OAuth   map[string]OAuthProviderConfig `json:"oauth"`
 	}
 	type rawConfig struct {
 		Port               *string          `json:"port"`
@@ -363,6 +433,30 @@ func applyJSONLayer(cfg *Config, path string) error {
 			}
 			if strings.TrimSpace(parsed.Integrations.Mailer.FromAddress) != "" {
 				cfg.Integrations.Mailer.FromAddress = strings.TrimSpace(parsed.Integrations.Mailer.FromAddress)
+			}
+		}
+		if parsed.Integrations.Storage != nil {
+			s := parsed.Integrations.Storage
+			if strings.TrimSpace(s.Mode) != "" {
+				cfg.Integrations.Storage.Mode = strings.TrimSpace(strings.ToLower(s.Mode))
+			}
+			if strings.TrimSpace(s.LocalDir) != "" {
+				cfg.Integrations.Storage.LocalDir = strings.TrimSpace(s.LocalDir)
+			}
+			if strings.TrimSpace(s.PublicBaseURL) != "" {
+				cfg.Integrations.Storage.PublicBaseURL = strings.TrimRight(strings.TrimSpace(s.PublicBaseURL), "/")
+			}
+			if s.MaxUploadBytes > 0 {
+				cfg.Integrations.Storage.MaxUploadBytes = s.MaxUploadBytes
+			}
+			if strings.TrimSpace(s.S3Endpoint) != "" {
+				cfg.Integrations.Storage.S3Endpoint = strings.TrimRight(strings.TrimSpace(s.S3Endpoint), "/")
+			}
+			if strings.TrimSpace(s.S3Bucket) != "" {
+				cfg.Integrations.Storage.S3Bucket = strings.TrimSpace(s.S3Bucket)
+			}
+			if strings.TrimSpace(s.S3Region) != "" {
+				cfg.Integrations.Storage.S3Region = strings.TrimSpace(s.S3Region)
 			}
 		}
 		for k, override := range parsed.Integrations.OAuth {

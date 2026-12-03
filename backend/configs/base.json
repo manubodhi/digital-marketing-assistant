@@ -11,6 +11,12 @@
       "mode": "log",
       "fromAddress": "no-reply@marketingai.local"
     },
+    "storage": {
+      "mode": "local",
+      "localDir": "uploads",
+      "publicBaseUrl": "http://localhost:8080/uploads",
+      "maxUploadBytes": 5242880
+    },
     "oauth": {
       "google": {
         "mode": "disabled",
