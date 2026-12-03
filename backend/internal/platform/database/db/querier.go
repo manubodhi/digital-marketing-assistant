@@ -53,6 +53,7 @@ type Querier interface {
 	RevokeRefreshTokenFamily(ctx context.Context, id pgtype.UUID) error
 	RevokeWorkspaceInvitation(ctx context.Context, arg RevokeWorkspaceInvitationParams) (int64, error)
 	SetUserPendingTOTPSecret(ctx context.Context, arg SetUserPendingTOTPSecretParams) error
+	UpdateBrandKitLogo(ctx context.Context, arg UpdateBrandKitLogoParams) error
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 	UpdateWorkspaceMemberRole(ctx context.Context, arg UpdateWorkspaceMemberRoleParams) (WorkspaceMember, error)
 	UpsertBrandKit(ctx context.Context, arg UpsertBrandKitParams) (BrandKit, error)

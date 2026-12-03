@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/auth"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/brandkit"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/config"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database/db"
@@ -18,6 +20,7 @@ import (
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/middleware"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/oauth"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/response"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/storage"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/token"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/workspace"
 )
@@ -50,6 +53,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("Fatal: Failed to initialize OAuth registry: %v", err)
 	}
+	objectStore, err := storage.NewStoreFromConfig(cfg.Integrations.Storage, nil)
+	if err != nil {
+		log.Fatalf("Fatal: Failed to initialize storage: %v", err)
+	}
 	log.Printf("Configuration initialized (%s)", cfg.RedactedSummary())
 
 	// 4. Domain Repositories & Services (Constructor Factory Pattern)
@@ -60,6 +67,10 @@ func main() {
 	workspaceRepo := workspace.NewRepository(pool, queries)
 	workspaceService := workspace.NewService(workspaceRepo, mailSender)
 	workspaceHandler := workspace.NewHandler(workspaceService)
+
+	brandKitRepo := brandkit.NewRepository(queries)
+	brandKitService := brandkit.NewService(brandKitRepo, objectStore, cfg.Integrations.Storage.MaxUploadBytes)
+	brandKitHandler := brandkit.NewHandler(brandKitService, cfg.Integrations.Storage.MaxUploadBytes)
 
 	// 5. HTTP Router
 	r := chi.NewRouter()
@@ -88,6 +99,16 @@ func main() {
 
 	// Health Check
 	r.Get("/api/health", healthHandler)
+
+	// Safe Local Asset Serving (strict nosniff + sandbox CSP, no directory listing)
+	if cfg.Integrations.Storage.Mode == "" || cfg.Integrations.Storage.Mode == "local" {
+		fileServer := http.StripPrefix("/uploads/", http.FileServer(noDirListingFS{fs: http.Dir(cfg.Integrations.Storage.LocalDir)}))
+		r.Get("/uploads/*", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Header().Set("Content-Security-Policy", "default-src 'none'")
+			fileServer.ServeHTTP(w, r)
+		})
+	}
 
 	// API v1 Routes
 	r.Route("/api/v1", func(r chi.Router) {
@@ -138,9 +159,12 @@ func main() {
 					r.Use(middleware.TenantGuard(workspaceService))
 
 					r.Get("/members", workspaceHandler.ListMembers)
+					r.Get("/brand-kit", brandKitHandler.Get)
 
 					r.Group(func(r chi.Router) {
 						r.Use(middleware.RequireRoles("owner", "admin"))
+						r.Put("/brand-kit", brandKitHandler.Upsert)
+						r.Post("/brand-kit/logo", brandKitHandler.UploadLogo)
 						r.Get("/invitations", workspaceHandler.ListInvitations)
 						r.Post("/invitations", workspaceHandler.CreateInvitation)
 						r.Delete("/invitations/{invitationId}", workspaceHandler.RevokeInvitation)
@@ -161,4 +185,21 @@ func main() {
 	if err := http.ListenAndServe(addr, r); err != nil {
 		log.Fatalf("Server failed to start: %v", err)
 	}
+}
+
+type noDirListingFS struct {
+	fs http.FileSystem
+}
+
+func (n noDirListingFS) Open(name string) (http.File, error) {
+	f, err := n.fs.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	stat, err := f.Stat()
+	if err != nil || stat.IsDir() {
+		_ = f.Close()
+		return nil, os.ErrNotExist
+	}
+	return f, nil
 }

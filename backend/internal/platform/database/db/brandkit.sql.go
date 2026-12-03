@@ -34,6 +34,22 @@ func (q *Queries) GetBrandKitByWorkspaceID(ctx context.Context, workspaceID pgty
 	return i, err
 }
 
+const updateBrandKitLogo = `-- name: UpdateBrandKitLogo :exec
+UPDATE brand_kits
+SET logo_url = $2, updated_at = NOW()
+WHERE workspace_id = $1
+`
+
+type UpdateBrandKitLogoParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	LogoUrl     pgtype.Text `json:"logo_url"`
+}
+
+func (q *Queries) UpdateBrandKitLogo(ctx context.Context, arg UpdateBrandKitLogoParams) error {
+	_, err := q.db.Exec(ctx, updateBrandKitLogo, arg.WorkspaceID, arg.LogoUrl)
+	return err
+}
+
 const upsertBrandKit = `-- name: UpsertBrandKit :one
 INSERT INTO brand_kits (
     id, workspace_id, brand_name, industry, colors, logo_url, brand_voice, fonts, updated_at

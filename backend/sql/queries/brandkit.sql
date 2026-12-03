@@ -16,3 +16,8 @@ RETURNING *;
 -- name: GetBrandKitByWorkspaceID :one
 SELECT * FROM brand_kits
 WHERE workspace_id = $1 LIMIT 1;
+
+-- name: UpdateBrandKitLogo :exec
+UPDATE brand_kits
+SET logo_url = $2, updated_at = NOW()
+WHERE workspace_id = $1;
