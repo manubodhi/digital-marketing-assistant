@@ -16,6 +16,7 @@ import (
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database/db"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/mailer"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/middleware"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/oauth"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/response"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/token"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/workspace"
@@ -42,13 +43,18 @@ func main() {
 	// 2. sqlc Queries Engine
 	queries := db.New(pool)
 
-	// 3. Platform Managers
+	// 3. Platform Managers & Plug-and-Play Integration Registries
 	tokenManager := token.NewTokenManager(cfg.JWTSecret, 15*time.Minute)
 	mailSender := mailer.NewLogSender(cfg.FrontendURL)
+	oauthRegistry, err := oauth.NewRegistryFromConfig(cfg.Environment, cfg.Integrations.OAuth, nil)
+	if err != nil {
+		log.Fatalf("Fatal: Failed to initialize OAuth registry: %v", err)
+	}
+	log.Printf("Configuration initialized (%s)", cfg.RedactedSummary())
 
 	// 4. Domain Repositories & Services (Constructor Factory Pattern)
 	authRepo := auth.NewRepository(pool, queries)
-	authService := auth.NewService(authRepo, tokenManager, mailSender, cfg.TOTPEncryptionKey)
+	authService := auth.NewService(authRepo, tokenManager, mailSender, cfg.TOTPEncryptionKey, oauthRegistry)
 	authHandler := auth.NewHandler(authService, cfg.CookieSecure)
 
 	workspaceRepo := workspace.NewRepository(pool, queries)
@@ -97,10 +103,19 @@ func main() {
 			r.Post("/forgot-password", authHandler.ForgotPassword)
 			r.Post("/reset-password", authHandler.ResetPassword)
 			r.Post("/verify-email", authHandler.VerifyEmail)
+			r.Get("/oauth/providers", authHandler.ListOAuthProviders)
+
+			r.Group(func(r chi.Router) {
+				r.Use(middleware.OptionalAuth(tokenManager))
+				r.Post("/oauth/{provider}/start", authHandler.StartOAuth)
+				r.Post("/oauth/{provider}/callback", authHandler.OAuthCallback)
+			})
 
 			r.Group(func(r chi.Router) {
 				r.Use(middleware.Auth(tokenManager))
 				r.Post("/resend-verification", authHandler.ResendVerification)
+				r.Get("/identities", authHandler.ListIdentities)
+				r.Delete("/identities/{provider}", authHandler.UnlinkIdentity)
 				r.Get("/2fa/status", authHandler.GetTwoFactorStatus)
 				r.Post("/2fa/setup", authHandler.SetupTwoFactor)
 				r.Post("/2fa/enable", authHandler.EnableTwoFactor)

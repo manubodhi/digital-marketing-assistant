@@ -177,7 +177,8 @@ CREATE TABLE user_identities (
     provider_email VARCHAR(255) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT uq_provider_uid UNIQUE (provider, provider_user_id)
+    CONSTRAINT uq_provider_uid UNIQUE (provider, provider_user_id),
+    CONSTRAINT uq_user_provider UNIQUE (user_id, provider)
 );
 CREATE INDEX idx_user_identities_user ON user_identities(user_id);
 

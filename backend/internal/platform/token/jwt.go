@@ -14,9 +14,10 @@ import (
 )
 
 const (
-	ExpectedIssuer      = "digital-marketing-assistant"
-	TokenPurposeAccess  = "access"
-	TokenPurposeMFAChal = "mfa_challenge"
+	ExpectedIssuer        = "digital-marketing-assistant"
+	TokenPurposeAccess    = "access"
+	TokenPurposeMFAChal   = "mfa_challenge"
+	TokenPurposeOAuthStat = "oauth_state"
 )
 
 var (
@@ -27,6 +28,16 @@ type UserClaims struct {
 	UserID  uuid.UUID `json:"user_id"`
 	Email   string    `json:"email"`
 	Purpose string    `json:"purpose,omitempty"`
+	jwt.RegisteredClaims
+}
+
+type OAuthStateClaims struct {
+	Provider     string     `json:"provider"`
+	Intent       string     `json:"intent"`
+	LinkUserID   *uuid.UUID `json:"link_user_id,omitempty"`
+	SafeRedirect string     `json:"safe_redirect,omitempty"`
+	Nonce        string     `json:"nonce"`
+	Purpose      string     `json:"purpose"`
 	jwt.RegisteredClaims
 }
 
@@ -109,6 +120,56 @@ func (m *TokenManager) VerifyMFAChallengeToken(tokenString string) (*UserClaims,
 		return nil, err
 	}
 	if claims.Purpose != TokenPurposeMFAChal {
+		return nil, ErrInvalidToken
+	}
+	return claims, nil
+}
+
+// GenerateOAuthStateToken creates a short-lived (10-minute) signed state JWT bound to CSRF nonce & PKCE flow.
+func (m *TokenManager) GenerateOAuthStateToken(provider, intent string, linkUserID *uuid.UUID, safeRedirect, nonce string) (string, error) {
+	now := time.Now().UTC()
+	claims := OAuthStateClaims{
+		Provider:     provider,
+		Intent:       intent,
+		LinkUserID:   linkUserID,
+		SafeRedirect: safeRedirect,
+		Nonce:        nonce,
+		Purpose:      TokenPurposeOAuthStat,
+		RegisteredClaims: jwt.RegisteredClaims{
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(10 * time.Minute)),
+			Issuer:    ExpectedIssuer,
+		},
+	}
+
+	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	signed, err := tok.SignedString(m.secretKey)
+	if err != nil {
+		return "", fmt.Errorf("failed to sign oauth state token: %w", err)
+	}
+	return signed, nil
+}
+
+// VerifyOAuthStateToken validates a short-lived OAuth state JWT and rejects access/MFA tokens.
+func (m *TokenManager) VerifyOAuthStateToken(tokenString string) (*OAuthStateClaims, error) {
+	parsedToken, err := jwt.ParseWithClaims(
+		tokenString,
+		&OAuthStateClaims{},
+		func(t *jwt.Token) (interface{}, error) {
+			if t.Method != jwt.SigningMethodHS256 {
+				return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
+			}
+			return m.secretKey, nil
+		},
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer(ExpectedIssuer),
+	)
+	if err != nil {
+		return nil, ErrInvalidToken
+	}
+
+	claims, ok := parsedToken.Claims.(*OAuthStateClaims)
+	if !ok || !parsedToken.Valid || claims.Purpose != TokenPurposeOAuthStat {
 		return nil, ErrInvalidToken
 	}
 	return claims, nil

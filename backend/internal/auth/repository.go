@@ -365,3 +365,128 @@ func (r *SQLRepository) ConsumeBackupCode(ctx context.Context, userID uuid.UUID,
 func (r *SQLRepository) CountUnusedBackupCodes(ctx context.Context, userID uuid.UUID) (int64, error) {
 	return r.queries.CountUnusedBackupCodes(ctx, database.UUIDToPgtype(userID))
 }
+
+func (r *SQLRepository) GetUserIdentityByProviderUID(ctx context.Context, provider, providerUserID string) (*db.UserIdentity, error) {
+	row, err := r.queries.GetUserIdentityByProviderUID(ctx, db.GetUserIdentityByProviderUIDParams{
+		Provider:       provider,
+		ProviderUserID: providerUserID,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &row, nil
+}
+
+func (r *SQLRepository) ListUserIdentitiesByUserID(ctx context.Context, userID uuid.UUID) ([]db.UserIdentity, error) {
+	return r.queries.ListUserIdentitiesByUserID(ctx, database.UUIDToPgtype(userID))
+}
+
+func (r *SQLRepository) CreateUserIdentity(ctx context.Context, identityID, userID uuid.UUID, provider, providerUserID, providerEmail string) (*db.UserIdentity, error) {
+	row, err := r.queries.CreateUserIdentity(ctx, db.CreateUserIdentityParams{
+		ID:             database.UUIDToPgtype(identityID),
+		UserID:         database.UUIDToPgtype(userID),
+		Provider:       provider,
+		ProviderUserID: providerUserID,
+		ProviderEmail:  providerEmail,
+	})
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, ErrIdentityAlreadyLinked
+		}
+		return nil, err
+	}
+	return &row, nil
+}
+
+func (r *SQLRepository) CreateOAuthUserWithIdentity(
+	ctx context.Context,
+	userID, identityID uuid.UUID,
+	email, fullName string,
+	isEmailVerified bool,
+	provider, providerUserID, providerEmail string,
+) (*db.User, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	qtx := r.queries.WithTx(tx)
+
+	u, err := qtx.CreateOAuthUser(ctx, db.CreateOAuthUserParams{
+		ID:              database.UUIDToPgtype(userID),
+		Email:           email,
+		FullName:        fullName,
+		IsEmailVerified: isEmailVerified,
+	})
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, ErrUserAlreadyExists
+		}
+		return nil, err
+	}
+
+	if _, err := qtx.CreateUserIdentity(ctx, db.CreateUserIdentityParams{
+		ID:             database.UUIDToPgtype(identityID),
+		UserID:         u.ID,
+		Provider:       provider,
+		ProviderUserID: providerUserID,
+		ProviderEmail:  providerEmail,
+	}); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, ErrIdentityAlreadyLinked
+		}
+		return nil, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+func (r *SQLRepository) DeleteUserIdentityIfNotLast(ctx context.Context, userID uuid.UUID, provider string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	qtx := r.queries.WithTx(tx)
+	pgUID := database.UUIDToPgtype(userID)
+
+	u, err := qtx.GetUserByID(ctx, pgUID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrInvalidCredentials
+		}
+		return err
+	}
+
+	count, err := qtx.CountUserIdentitiesByUserID(ctx, pgUID)
+	if err != nil {
+		return err
+	}
+	if !u.PasswordHash.Valid && count <= 1 {
+		return ErrCannotUnlinkLastAuthMethod
+	}
+
+	rows, err := qtx.DeleteUserIdentityByProvider(ctx, db.DeleteUserIdentityByProviderParams{
+		UserID:   pgUID,
+		Provider: provider,
+	})
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrIdentityNotFound
+	}
+
+	return tx.Commit(ctx)
+}

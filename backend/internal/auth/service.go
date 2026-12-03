@@ -2,8 +2,11 @@ package auth
 
 import (
 	"context"
+	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -12,6 +15,7 @@ import (
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database/db"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/mailer"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/oauth"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/token"
 )
 
@@ -40,6 +44,13 @@ var (
 	ErrTOTPNotEnabled           = errors.New("two-factor authentication is not enabled")
 	ErrInvalidTOTPCode          = errors.New("invalid authenticator or backup code")
 	ErrInvalidMFAChallenge      = errors.New("two-factor authentication session expired; please sign in again")
+	ErrOAuthProviderNotFound    = errors.New("oauth provider is not configured or enabled")
+	ErrInvalidOAuthState        = errors.New("oauth verification state is invalid or expired")
+	ErrOAuthExchangeFailed      = errors.New("failed to authenticate with oauth provider")
+	ErrOAuthAccountLinkRequired = errors.New("an account with this email already exists; please sign in and link from Account Security")
+	ErrIdentityAlreadyLinked    = errors.New("this social account is already linked")
+	ErrIdentityNotFound         = errors.New("connected account not found")
+	ErrCannotUnlinkLastAuthMethod = errors.New("cannot unlink your only login method; set a password or link another account first")
 )
 
 const (
@@ -87,6 +98,34 @@ type BackupCodesDTO struct {
 	BackupCodes []string `json:"backupCodes"`
 }
 
+type OAuthStartResult struct {
+	AuthURL         string `json:"authUrl"`
+	Provider        string `json:"provider"`
+	Mode            string `json:"mode"`
+	EncryptedCookie string `json:"-"`
+}
+
+type OAuthCallbackOutcome struct {
+	Intent         string         `json:"intent"`
+	LinkedProvider string         `json:"linkedProvider,omitempty"`
+	SafeRedirect   string         `json:"safeRedirect,omitempty"`
+	MFARequired    bool           `json:"mfaRequired,omitempty"`
+	ChallengeToken string         `json:"challengeToken,omitempty"`
+	Session        *SessionResult `json:"-"`
+}
+
+type UserIdentityDTO struct {
+	ID            uuid.UUID `json:"id"`
+	Provider      string    `json:"provider"`
+	ProviderEmail string    `json:"providerEmail"`
+	CreatedAt     string    `json:"createdAt"`
+}
+
+type UserIdentitiesDTO struct {
+	HasPassword bool              `json:"hasPassword"`
+	Identities  []UserIdentityDTO `json:"identities"`
+}
+
 type SessionMetadata struct {
 	DeviceName string
 	IPAddress  string
@@ -113,21 +152,32 @@ type Repository interface {
 	DisableTOTP(ctx context.Context, userID uuid.UUID) error
 	ConsumeBackupCode(ctx context.Context, userID uuid.UUID, codeHash string) (bool, error)
 	CountUnusedBackupCodes(ctx context.Context, userID uuid.UUID) (int64, error)
+
+	GetUserIdentityByProviderUID(ctx context.Context, provider, providerUserID string) (*db.UserIdentity, error)
+	ListUserIdentitiesByUserID(ctx context.Context, userID uuid.UUID) ([]db.UserIdentity, error)
+	CreateUserIdentity(ctx context.Context, identityID, userID uuid.UUID, provider, providerUserID, providerEmail string) (*db.UserIdentity, error)
+	CreateOAuthUserWithIdentity(ctx context.Context, userID, identityID uuid.UUID, email, fullName string, isEmailVerified bool, provider, providerUserID, providerEmail string) (*db.User, error)
+	DeleteUserIdentityIfNotLast(ctx context.Context, userID uuid.UUID, provider string) error
 }
 
 type Service struct {
-	repo         Repository
-	tokenManager *token.TokenManager
-	mailer       mailer.Sender
-	totpEncKey   [32]byte
+	repo          Repository
+	tokenManager  *token.TokenManager
+	mailer        mailer.Sender
+	totpEncKey    [32]byte
+	oauthRegistry *oauth.Registry
 }
 
-func NewService(repo Repository, tokenManager *token.TokenManager, mailerSender mailer.Sender, totpEncKey [32]byte) *Service {
+func NewService(repo Repository, tokenManager *token.TokenManager, mailerSender mailer.Sender, totpEncKey [32]byte, oauthRegistry *oauth.Registry) *Service {
+	if oauthRegistry == nil {
+		oauthRegistry = oauth.NewRegistry()
+	}
 	return &Service{
-		repo:         repo,
-		tokenManager: tokenManager,
-		mailer:       mailerSender,
-		totpEncKey:   totpEncKey,
+		repo:          repo,
+		tokenManager:  tokenManager,
+		mailer:        mailerSender,
+		totpEncKey:    totpEncKey,
+		oauthRegistry: oauthRegistry,
 	}
 }
 
@@ -693,5 +743,336 @@ func mapUserDTO(user *db.User) UserDTO {
 		FullName:        user.FullName,
 		IsEmailVerified: user.IsEmailVerified,
 		TotpEnabled:     user.TotpEnabled,
+	}
+}
+
+type oauthStateCookiePayload struct {
+	Nonce        string `json:"nonce"`
+	CodeVerifier string `json:"codeVerifier"`
+}
+
+func (s *Service) ListOAuthProviders() []oauth.ProviderDescriptor {
+	return s.oauthRegistry.List()
+}
+
+func (s *Service) StartOAuth(
+	providerName, intent string,
+	linkUserID uuid.UUID,
+	redirectParam string,
+) (*OAuthStartResult, error) {
+	provider, err := s.oauthRegistry.Get(providerName)
+	if err != nil {
+		return nil, ErrOAuthProviderNotFound
+	}
+
+	if intent == "" {
+		intent = "login"
+	}
+	if intent != "login" && intent != "link" {
+		return nil, ErrInvalidOAuthState
+	}
+
+	var linkedUIDPtr *uuid.UUID
+	if intent == "link" {
+		if linkUserID == uuid.Nil {
+			return nil, ErrInvalidCredentials
+		}
+		linkedUIDPtr = &linkUserID
+	}
+
+	nonce, _, err := token.GenerateOpaqueToken()
+	if err != nil {
+		return nil, err
+	}
+	codeVerifier, codeChallenge, err := oauth.GeneratePKCE()
+	if err != nil {
+		return nil, err
+	}
+
+	safeRedirect := sanitizeRelativeRedirect(redirectParam)
+	stateJWT, err := s.tokenManager.GenerateOAuthStateToken(provider.Name(), intent, linkedUIDPtr, safeRedirect, nonce)
+	if err != nil {
+		return nil, err
+	}
+
+	cookieJSON, err := json.Marshal(oauthStateCookiePayload{
+		Nonce:        nonce,
+		CodeVerifier: codeVerifier,
+	})
+	if err != nil {
+		return nil, err
+	}
+	encCookie, err := crypto.EncryptAESGCM(s.totpEncKey, cookieJSON)
+	if err != nil {
+		return nil, err
+	}
+
+	return &OAuthStartResult{
+		AuthURL:         provider.AuthCodeURL(stateJWT, codeChallenge),
+		Provider:        provider.Name(),
+		Mode:            string(provider.Mode()),
+		EncryptedCookie: url.QueryEscape(string(encCookieHexEncode(encCookie))),
+	}, nil
+}
+
+func (s *Service) CompleteOAuthCallback(
+	ctx context.Context,
+	providerName, code, stateJWT, encryptedCookie string,
+	callerUserID uuid.UUID,
+	meta SessionMetadata,
+) (*OAuthCallbackOutcome, error) {
+	provider, err := s.oauthRegistry.Get(providerName)
+	if err != nil {
+		return nil, ErrOAuthProviderNotFound
+	}
+
+	if strings.TrimSpace(code) == "" || strings.TrimSpace(stateJWT) == "" || strings.TrimSpace(encryptedCookie) == "" {
+		return nil, ErrInvalidOAuthState
+	}
+
+	claims, err := s.tokenManager.VerifyOAuthStateToken(stateJWT)
+	if err != nil || !strings.EqualFold(claims.Provider, provider.Name()) {
+		return nil, ErrInvalidOAuthState
+	}
+
+	rawCookie, err := url.QueryUnescape(encryptedCookie)
+	if err != nil {
+		return nil, ErrInvalidOAuthState
+	}
+	cipherBytes, err := decodeCookieHex(rawCookie)
+	if err != nil {
+		return nil, ErrInvalidOAuthState
+	}
+	plainJSON, err := crypto.DecryptAESGCM(s.totpEncKey, cipherBytes)
+	if err != nil {
+		return nil, ErrInvalidOAuthState
+	}
+
+	var cookiePayload oauthStateCookiePayload
+	if err := json.Unmarshal(plainJSON, &cookiePayload); err != nil {
+		return nil, ErrInvalidOAuthState
+	}
+	if subtle.ConstantTimeCompare([]byte(cookiePayload.Nonce), []byte(claims.Nonce)) != 1 {
+		return nil, ErrInvalidOAuthState
+	}
+
+	profile, err := provider.ExchangeAndFetchProfile(ctx, code, cookiePayload.CodeVerifier)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrOAuthExchangeFailed, err)
+	}
+	profile.Email = strings.TrimSpace(strings.ToLower(profile.Email))
+
+	if claims.Intent == "link" {
+		if claims.LinkUserID == nil || callerUserID == uuid.Nil || *claims.LinkUserID != callerUserID {
+			return nil, ErrInvalidOAuthState
+		}
+		existingIdentity, err := s.repo.GetUserIdentityByProviderUID(ctx, provider.Name(), profile.ProviderUserID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to inspect identity: %w", err)
+		}
+		if existingIdentity != nil {
+			if database.PgtypeToUUID(existingIdentity.UserID) != callerUserID {
+				return nil, ErrIdentityAlreadyLinked
+			}
+			return &OAuthCallbackOutcome{
+				Intent:         "link",
+				LinkedProvider: provider.Name(),
+				SafeRedirect:   claims.SafeRedirect,
+			}, nil
+		}
+
+		identityID, err := uuid.NewV7()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.repo.CreateUserIdentity(ctx, identityID, callerUserID, provider.Name(), profile.ProviderUserID, profile.Email); err != nil {
+			return nil, err
+		}
+		return &OAuthCallbackOutcome{
+			Intent:         "link",
+			LinkedProvider: provider.Name(),
+			SafeRedirect:   claims.SafeRedirect,
+		}, nil
+	}
+
+	// Intent == "login"
+	existingIdentity, err := s.repo.GetUserIdentityByProviderUID(ctx, provider.Name(), profile.ProviderUserID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to lookup oauth identity: %w", err)
+	}
+
+	var resolvedUser *db.User
+	if existingIdentity != nil {
+		resolvedUser, err = s.repo.GetUserByID(ctx, database.PgtypeToUUID(existingIdentity.UserID))
+		if err != nil {
+			return nil, fmt.Errorf("failed to load linked user: %w", err)
+		}
+		if resolvedUser == nil {
+			return nil, ErrInvalidCredentials
+		}
+	} else {
+		existingByEmail, err := s.repo.GetUserByEmail(ctx, profile.Email)
+		if err != nil {
+			return nil, fmt.Errorf("failed to check email account: %w", err)
+		}
+		if existingByEmail != nil {
+			// Strict Pre-ATO Guard: auto-link ONLY when both Google asserts email_verified AND existing user is verified.
+			if provider.Name() != "google" || !profile.EmailVerified || !existingByEmail.IsEmailVerified {
+				return nil, ErrOAuthAccountLinkRequired
+			}
+			identityID, err := uuid.NewV7()
+			if err != nil {
+				return nil, err
+			}
+			if _, err := s.repo.CreateUserIdentity(
+				ctx,
+				identityID,
+				database.PgtypeToUUID(existingByEmail.ID),
+				provider.Name(),
+				profile.ProviderUserID,
+				profile.Email,
+			); err != nil {
+				return nil, err
+			}
+			resolvedUser = existingByEmail
+		} else {
+			userID, err := uuid.NewV7()
+			if err != nil {
+				return nil, err
+			}
+			identityID, err := uuid.NewV7()
+			if err != nil {
+				return nil, err
+			}
+			verifiedOnCreate := provider.Name() == "google" && profile.EmailVerified
+			resolvedUser, err = s.repo.CreateOAuthUserWithIdentity(
+				ctx,
+				userID,
+				identityID,
+				profile.Email,
+				profile.FullName,
+				verifiedOnCreate,
+				provider.Name(),
+				profile.ProviderUserID,
+				profile.Email,
+			)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	if resolvedUser.TotpEnabled {
+		uid := database.PgtypeToUUID(resolvedUser.ID)
+		challengeTok, err := s.tokenManager.GenerateMFAChallengeToken(uid, resolvedUser.Email)
+		if err != nil {
+			return nil, fmt.Errorf("failed to generate mfa challenge token: %w", err)
+		}
+		return &OAuthCallbackOutcome{
+			Intent:         "login",
+			MFARequired:    true,
+			ChallengeToken: challengeTok,
+			SafeRedirect:   claims.SafeRedirect,
+		}, nil
+	}
+
+	session, err := s.issueNewSession(ctx, resolvedUser, meta)
+	if err != nil {
+		return nil, err
+	}
+	return &OAuthCallbackOutcome{
+		Intent:       "login",
+		SafeRedirect: claims.SafeRedirect,
+		Session:      session,
+	}, nil
+}
+
+func (s *Service) ListUserIdentities(ctx context.Context, userID uuid.UUID) (*UserIdentitiesDTO, error) {
+	user, err := s.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load user: %w", err)
+	}
+	if user == nil {
+		return nil, ErrInvalidCredentials
+	}
+
+	rows, err := s.repo.ListUserIdentitiesByUserID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list user identities: %w", err)
+	}
+
+	items := make([]UserIdentityDTO, 0, len(rows))
+	for _, r := range rows {
+		items = append(items, UserIdentityDTO{
+			ID:            database.PgtypeToUUID(r.ID),
+			Provider:      r.Provider,
+			ProviderEmail: r.ProviderEmail,
+			CreatedAt:     r.CreatedAt.Time.UTC().Format(time.RFC3339),
+		})
+	}
+
+	return &UserIdentitiesDTO{
+		HasPassword: user.PasswordHash.Valid,
+		Identities:  items,
+	}, nil
+}
+
+func (s *Service) UnlinkUserIdentity(ctx context.Context, userID uuid.UUID, providerName string) error {
+	cleanProvider := strings.ToLower(strings.TrimSpace(providerName))
+	if cleanProvider != "google" && cleanProvider != "facebook" {
+		return ErrIdentityNotFound
+	}
+	return s.repo.DeleteUserIdentityIfNotLast(ctx, userID, cleanProvider)
+}
+
+func sanitizeRelativeRedirect(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || !strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "/\\") {
+		return ""
+	}
+	for i := 0; i < len(trimmed); i++ {
+		if trimmed[i] < 0x20 || trimmed[i] == '\\' {
+			return ""
+		}
+	}
+	return trimmed
+}
+
+func encCookieHexEncode(data []byte) []byte {
+	const hexDigits = "0123456789abcdef"
+	out := make([]byte, len(data)*2)
+	for i, b := range data {
+		out[i*2] = hexDigits[b>>4]
+		out[i*2+1] = hexDigits[b&0x0f]
+	}
+	return out
+}
+
+func decodeCookieHex(s string) ([]byte, error) {
+	if len(s)%2 != 0 {
+		return nil, errors.New("odd hex length")
+	}
+	out := make([]byte, len(s)/2)
+	for i := 0; i < len(out); i++ {
+		hi, ok1 := hexVal(s[i*2])
+		lo, ok2 := hexVal(s[i*2+1])
+		if !ok1 || !ok2 {
+			return nil, errors.New("invalid hex char")
+		}
+		out[i] = (hi << 4) | lo
+	}
+	return out, nil
+}
+
+func hexVal(c byte) (byte, bool) {
+	switch {
+	case c >= '0' && c <= '9':
+		return c - '0', true
+	case c >= 'a' && c <= 'f':
+		return c - 'a' + 10, true
+	case c >= 'A' && c <= 'F':
+		return c - 'A' + 10, true
+	default:
+		return 0, false
 	}
 }

@@ -92,4 +92,19 @@ func TestTokenManager_MFAChallengePurposeIsolation(t *testing.T) {
 	if _, err := tm.VerifyMFAChallengeToken(accessTok); err != ErrInvalidToken {
 		t.Fatalf("expected VerifyMFAChallengeToken to reject access token, got %v", err)
 	}
+
+	stateTok, err := tm.GenerateOAuthStateToken("google", "link", &uid, "/ws/security", "nonce-123")
+	if err != nil {
+		t.Fatalf("GenerateOAuthStateToken failed: %v", err)
+	}
+	if _, err := tm.VerifyToken(stateTok); err != ErrInvalidToken {
+		t.Fatalf("expected VerifyToken to reject OAuth state token, got %v", err)
+	}
+	if _, err := tm.VerifyOAuthStateToken(accessTok); err != ErrInvalidToken {
+		t.Fatalf("expected VerifyOAuthStateToken to reject access token, got %v", err)
+	}
+	stateClaims, err := tm.VerifyOAuthStateToken(stateTok)
+	if err != nil || stateClaims.Provider != "google" || stateClaims.Nonce != "nonce-123" || *stateClaims.LinkUserID != uid {
+		t.Fatalf("unexpected oauth state claims: %+v err=%v", stateClaims, err)
+	}
 }

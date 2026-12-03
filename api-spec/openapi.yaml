@@ -296,6 +296,130 @@ paths:
         "401":
           $ref: "#/components/responses/ErrorResponse"
 
+  /auth/oauth/providers:
+    get:
+      summary: List enabled plug-and-play OAuth providers
+      responses:
+        "200":
+          description: Configured OAuth providers
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/OAuthProviderDescriptor"
+
+  /auth/oauth/{provider}/start:
+    post:
+      summary: Initialize OAuth 2.0 + PKCE login or account linking flow
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [google, facebook]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OAuthStartRequest"
+      responses:
+        "200":
+          description: OAuth authorization URL and state cookie issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthStartResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/oauth/{provider}/callback:
+    post:
+      summary: Complete OAuth 2.0 callback using authorization code and PKCE state cookie
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [google, facebook]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OAuthCallbackRequest"
+      responses:
+        "200":
+          description: OAuth login or account link completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthCallbackResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/identities:
+    get:
+      summary: List connected OAuth identities for the authenticated user
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Connected OAuth identities
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserIdentitiesResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/identities/{provider}:
+    delete:
+      summary: Unlink a connected OAuth identity from the authenticated user
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [google, facebook]
+      responses:
+        "200":
+          description: Identity unlinked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
   /workspaces:
     get:
       summary: List workspaces for the authenticated user
@@ -801,7 +925,6 @@ components:
     TwoFactorDisableRequest:
       type: object
       required:
-        - password
         - code
       properties:
         password:
@@ -876,6 +999,142 @@ components:
           type: array
           items:
             type: string
+
+    OAuthProviderDescriptor:
+      type: object
+      required:
+        - provider
+        - displayName
+        - mode
+      properties:
+        provider:
+          type: string
+        displayName:
+          type: string
+        mode:
+          type: string
+          enum: [mock, live, disabled]
+
+    OAuthStartRequest:
+      type: object
+      properties:
+        intent:
+          type: string
+          enum: [login, link]
+        redirect:
+          type: string
+
+    OAuthStartResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/OAuthStartData"
+
+    OAuthStartData:
+      type: object
+      required:
+        - authUrl
+        - provider
+        - mode
+      properties:
+        authUrl:
+          type: string
+        provider:
+          type: string
+        mode:
+          type: string
+
+    OAuthCallbackRequest:
+      type: object
+      required:
+        - code
+        - state
+      properties:
+        code:
+          type: string
+        state:
+          type: string
+
+    OAuthCallbackResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/OAuthCallbackData"
+
+    OAuthCallbackData:
+      type: object
+      required:
+        - intent
+      properties:
+        intent:
+          type: string
+          enum: [login, link]
+        linkedProvider:
+          type: string
+        safeRedirect:
+          type: string
+        mfaRequired:
+          type: boolean
+        challengeToken:
+          type: string
+        accessToken:
+          type: string
+        user:
+          $ref: "#/components/schemas/UserDTO"
+
+    UserIdentityDTO:
+      type: object
+      required:
+        - id
+        - provider
+        - providerEmail
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        provider:
+          type: string
+          enum: [google, facebook]
+        providerEmail:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    UserIdentitiesResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/UserIdentitiesData"
+
+    UserIdentitiesData:
+      type: object
+      required:
+        - hasPassword
+        - identities
+      properties:
+        hasPassword:
+          type: boolean
+        identities:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserIdentityDTO"
 
     UserDTO:
       type: object

@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"net/url"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/crypto"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database/db"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/oauth"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/token"
 )
 
@@ -55,6 +57,7 @@ type MockAuthRepo struct {
 	refreshTokens      map[string]*db.RefreshToken // key: tokenHash
 	verificationTokens []*mockVerificationRecord
 	backupCodes        []*mockBackupCodeRecord
+	identities         []*db.UserIdentity
 }
 
 func NewMockAuthRepo() *MockAuthRepo {
@@ -295,11 +298,113 @@ func (m *MockAuthRepo) CountUnusedBackupCodes(ctx context.Context, userID uuid.U
 	return count, nil
 }
 
+func (m *MockAuthRepo) GetUserIdentityByProviderUID(ctx context.Context, provider, providerUserID string) (*db.UserIdentity, error) {
+	for _, id := range m.identities {
+		if id.Provider == provider && id.ProviderUserID == providerUserID {
+			return id, nil
+		}
+	}
+	return nil, nil
+}
+
+func (m *MockAuthRepo) ListUserIdentitiesByUserID(ctx context.Context, userID uuid.UUID) ([]db.UserIdentity, error) {
+	var out []db.UserIdentity
+	for _, id := range m.identities {
+		if database.PgtypeToUUID(id.UserID) == userID {
+			out = append(out, *id)
+		}
+	}
+	return out, nil
+}
+
+func (m *MockAuthRepo) CreateUserIdentity(ctx context.Context, identityID, userID uuid.UUID, provider, providerUserID, providerEmail string) (*db.UserIdentity, error) {
+	for _, existing := range m.identities {
+		if (existing.Provider == provider && existing.ProviderUserID == providerUserID) ||
+			(database.PgtypeToUUID(existing.UserID) == userID && existing.Provider == provider) {
+			return nil, ErrIdentityAlreadyLinked
+		}
+	}
+	rec := &db.UserIdentity{
+		ID:             database.UUIDToPgtype(identityID),
+		UserID:         database.UUIDToPgtype(userID),
+		Provider:       provider,
+		ProviderUserID: providerUserID,
+		ProviderEmail:  providerEmail,
+		CreatedAt:      pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true},
+		UpdatedAt:      pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true},
+	}
+	m.identities = append(m.identities, rec)
+	return rec, nil
+}
+
+func (m *MockAuthRepo) CreateOAuthUserWithIdentity(
+	ctx context.Context,
+	userID, identityID uuid.UUID,
+	email, fullName string,
+	isEmailVerified bool,
+	provider, providerUserID, providerEmail string,
+) (*db.User, error) {
+	if _, exists := m.users[email]; exists {
+		return nil, ErrUserAlreadyExists
+	}
+	u := &db.User{
+		ID:              database.UUIDToPgtype(userID),
+		Email:           email,
+		PasswordHash:    pgtype.Text{Valid: false},
+		FullName:        fullName,
+		IsEmailVerified: isEmailVerified,
+		TotpEnabled:     false,
+		CreatedAt:       pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true},
+		UpdatedAt:       pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true},
+	}
+	m.users[email] = u
+	if _, err := m.CreateUserIdentity(ctx, identityID, userID, provider, providerUserID, providerEmail); err != nil {
+		return nil, err
+	}
+	return u, nil
+}
+
+func (m *MockAuthRepo) DeleteUserIdentityIfNotLast(ctx context.Context, userID uuid.UUID, provider string) error {
+	var user *db.User
+	for _, u := range m.users {
+		if database.PgtypeToUUID(u.ID) == userID {
+			user = u
+			break
+		}
+	}
+	if user == nil {
+		return ErrInvalidCredentials
+	}
+	count := 0
+	for _, id := range m.identities {
+		if database.PgtypeToUUID(id.UserID) == userID {
+			count++
+		}
+	}
+	if !user.PasswordHash.Valid && count <= 1 {
+		return ErrCannotUnlinkLastAuthMethod
+	}
+	filtered := make([]*db.UserIdentity, 0, len(m.identities))
+	removed := false
+	for _, id := range m.identities {
+		if database.PgtypeToUUID(id.UserID) == userID && id.Provider == provider {
+			removed = true
+			continue
+		}
+		filtered = append(filtered, id)
+	}
+	if !removed {
+		return ErrIdentityNotFound
+	}
+	m.identities = filtered
+	return nil
+}
+
 func TestAuthService_Register_Success(t *testing.T) {
 	repo := NewMockAuthRepo()
 	tm := token.NewTokenManager("test-secret-key-min-32-bytes-long!", 15*time.Minute)
 	mail := &mockMailer{}
-	svc := NewService(repo, tm, mail, testTOTPEncKey)
+	svc := NewService(repo, tm, mail, testTOTPEncKey, nil)
 
 	ctx := context.Background()
 	res, err := svc.Register(ctx, "test@example.com", "securePassword123", "Test User", SessionMetadata{})
@@ -321,7 +426,7 @@ func TestAuthService_Register_Success(t *testing.T) {
 func TestAuthService_Register_DuplicateEmail(t *testing.T) {
 	repo := NewMockAuthRepo()
 	tm := token.NewTokenManager("test-secret-key-min-32-bytes-long!", 15*time.Minute)
-	svc := NewService(repo, tm, &mockMailer{}, testTOTPEncKey)
+	svc := NewService(repo, tm, &mockMailer{}, testTOTPEncKey, nil)
 
 	ctx := context.Background()
 	_, _ = svc.Register(ctx, "test@example.com", "securePassword123", "Test User", SessionMetadata{})
@@ -335,7 +440,7 @@ func TestAuthService_Register_DuplicateEmail(t *testing.T) {
 func TestAuthService_Register_InvalidInputs(t *testing.T) {
 	repo := NewMockAuthRepo()
 	tm := token.NewTokenManager("test-secret-key-min-32-bytes-long!", 15*time.Minute)
-	svc := NewService(repo, tm, &mockMailer{}, testTOTPEncKey)
+	svc := NewService(repo, tm, &mockMailer{}, testTOTPEncKey, nil)
 
 	ctx := context.Background()
 
@@ -353,7 +458,7 @@ func TestAuthService_Register_InvalidInputs(t *testing.T) {
 func TestAuthService_Login_SuccessAndInvalid(t *testing.T) {
 	repo := NewMockAuthRepo()
 	tm := token.NewTokenManager("test-secret-key-min-32-bytes-long!", 15*time.Minute)
-	svc := NewService(repo, tm, &mockMailer{}, testTOTPEncKey)
+	svc := NewService(repo, tm, &mockMailer{}, testTOTPEncKey, nil)
 
 	ctx := context.Background()
 	password := "correctPassword123"
@@ -377,7 +482,7 @@ func TestAuthService_Login_SuccessAndInvalid(t *testing.T) {
 func TestAuthService_RefreshRotation_And_ReuseDetection(t *testing.T) {
 	repo := NewMockAuthRepo()
 	tm := token.NewTokenManager("test-secret-key-min-32-bytes-long!", 15*time.Minute)
-	svc := NewService(repo, tm, &mockMailer{}, testTOTPEncKey)
+	svc := NewService(repo, tm, &mockMailer{}, testTOTPEncKey, nil)
 
 	ctx := context.Background()
 	s1, err := svc.Register(ctx, "rotate@example.com", "password123", "Rotate User", SessionMetadata{})
@@ -411,7 +516,7 @@ func TestAuthService_EmailVerification_And_PasswordReset(t *testing.T) {
 	repo := NewMockAuthRepo()
 	tm := token.NewTokenManager("test-secret-key-min-32-bytes-long!", 15*time.Minute)
 	mail := &mockMailer{}
-	svc := NewService(repo, tm, mail, testTOTPEncKey)
+	svc := NewService(repo, tm, mail, testTOTPEncKey, nil)
 
 	ctx := context.Background()
 	s1, err := svc.Register(ctx, "verify@example.com", "oldPassword123", "Verify User", SessionMetadata{})
@@ -462,7 +567,7 @@ func TestAuthService_EmailVerification_And_PasswordReset(t *testing.T) {
 func TestAuthService_TwoFactorTOTP_LifecycleAndLoginChallenge(t *testing.T) {
 	repo := NewMockAuthRepo()
 	tm := token.NewTokenManager("test-secret-key-min-32-bytes-long!", 15*time.Minute)
-	svc := NewService(repo, tm, &mockMailer{}, testTOTPEncKey)
+	svc := NewService(repo, tm, &mockMailer{}, testTOTPEncKey, nil)
 	ctx := context.Background()
 
 	reg, err := svc.Register(ctx, "mfa@example.com", "superSecret123", "MFA User", SessionMetadata{})
@@ -558,5 +663,91 @@ func TestAuthService_TwoFactorTOTP_LifecycleAndLoginChallenge(t *testing.T) {
 	statusDisabled, _ := svc.GetTwoFactorStatus(ctx, userID)
 	if statusDisabled.Enabled || statusDisabled.BackupCodesRemaining != 0 {
 		t.Fatalf("expected disabled status and 0 backup codes, got %+v", statusDisabled)
+	}
+}
+
+func TestAuthService_OAuthLoginLinkingAndPreATOGuard(t *testing.T) {
+	repo := NewMockAuthRepo()
+	tm := token.NewTokenManager("test-secret-key-min-32-bytes-long!", 15*time.Minute)
+	reg := oauth.NewRegistry(
+		oauth.NewMockProvider("google", "Google", "http://localhost:5173/oauth/callback/google"),
+		oauth.NewMockProvider("facebook", "Facebook", "http://localhost:5173/oauth/callback/facebook"),
+	)
+	mail := &mockMailer{}
+	svc := NewService(repo, tm, mail, testTOTPEncKey, reg)
+	ctx := context.Background()
+
+	// 1. New user signs in via Google Mock OAuth
+	startRes, err := svc.StartOAuth("google", "login", uuid.Nil, "/overview")
+	if err != nil {
+		t.Fatalf("StartOAuth google failed: %v", err)
+	}
+	parsedAuth, _ := url.Parse(startRes.AuthURL)
+	stateJWT := parsedAuth.Query().Get("state")
+
+	outcome, err := svc.CompleteOAuthCallback(ctx, "google", "mock_google_alice@acme.com", stateJWT, startRes.EncryptedCookie, uuid.Nil, SessionMetadata{})
+	if err != nil {
+		t.Fatalf("CompleteOAuthCallback google failed: %v", err)
+	}
+	if outcome.Session == nil || outcome.Session.Auth.User.Email != "alice@acme.com" || !outcome.Session.Auth.User.IsEmailVerified {
+		t.Fatalf("expected verified OAuth session for alice@acme.com, got %+v", outcome)
+	}
+	aliceID := outcome.Session.Auth.User.ID
+
+	// 2. Passwordless OAuth user cannot unlink their sole Google identity
+	if err := svc.UnlinkUserIdentity(ctx, aliceID, "google"); !errors.Is(err, ErrCannotUnlinkLastAuthMethod) {
+		t.Fatalf("expected ErrCannotUnlinkLastAuthMethod, got %v", err)
+	}
+
+	// 3. Authenticated linking of Facebook succeeds, then Google can be unlinked
+	linkStart, err := svc.StartOAuth("facebook", "link", aliceID, "/ws/security")
+	if err != nil {
+		t.Fatalf("StartOAuth link facebook failed: %v", err)
+	}
+	parsedFB, _ := url.Parse(linkStart.AuthURL)
+	fbState := parsedFB.Query().Get("state")
+
+	// Cross-user link hijack attempt must fail
+	attackerID, _ := uuid.NewV7()
+	if _, err := svc.CompleteOAuthCallback(ctx, "facebook", "mock_facebook_fb", fbState, linkStart.EncryptedCookie, attackerID, SessionMetadata{}); !errors.Is(err, ErrInvalidOAuthState) {
+		t.Fatalf("expected caller mismatch to fail with ErrInvalidOAuthState, got %v", err)
+	}
+
+	linkOut, err := svc.CompleteOAuthCallback(ctx, "facebook", "mock_facebook_fb", fbState, linkStart.EncryptedCookie, aliceID, SessionMetadata{})
+	if err != nil || linkOut.Intent != "link" || linkOut.LinkedProvider != "facebook" {
+		t.Fatalf("expected successful facebook link, got %+v err=%v", linkOut, err)
+	}
+	identities, _ := svc.ListUserIdentities(ctx, aliceID)
+	if len(identities.Identities) != 2 || identities.HasPassword {
+		t.Fatalf("expected 2 identities and hasPassword=false, got %+v", identities)
+	}
+	if err := svc.UnlinkUserIdentity(ctx, aliceID, "google"); err != nil {
+		t.Fatalf("expected unlink to succeed once facebook is linked, got %v", err)
+	}
+
+	// 4. Pre-ATO guard: existing unverified password account must NOT auto-link on Google OAuth login
+	_, err = svc.Register(ctx, "victim@acme.com", "victimPass123", "Victim", SessionMetadata{})
+	if err != nil {
+		t.Fatalf("register victim failed: %v", err)
+	}
+	victimStart, _ := svc.StartOAuth("google", "login", uuid.Nil, "")
+	vParsed, _ := url.Parse(victimStart.AuthURL)
+	if _, err := svc.CompleteOAuthCallback(ctx, "google", "mock_google_victim@acme.com", vParsed.Query().Get("state"), victimStart.EncryptedCookie, uuid.Nil, SessionMetadata{}); !errors.Is(err, ErrOAuthAccountLinkRequired) {
+		t.Fatalf("expected Pre-ATO ErrOAuthAccountLinkRequired for unverified account, got %v", err)
+	}
+
+	// Once victim verifies email, Google OAuth auto-links cleanly; Facebook still blocks auto-link without explicit auth linking
+	_ = svc.VerifyEmail(ctx, mail.lastVerificationToken)
+	vStart2, _ := svc.StartOAuth("google", "login", uuid.Nil, "")
+	vParsed2, _ := url.Parse(vStart2.AuthURL)
+	if out2, err := svc.CompleteOAuthCallback(ctx, "google", "mock_google_victim@acme.com", vParsed2.Query().Get("state"), vStart2.EncryptedCookie, uuid.Nil, SessionMetadata{}); err != nil || out2.Session == nil {
+		t.Fatalf("expected verified user Google auto-link to succeed, got out=%+v err=%v", out2, err)
+	}
+
+	// Facebook login with matching verified email without existing Facebook identity is rejected safely
+	fbStart2, _ := svc.StartOAuth("facebook", "login", uuid.Nil, "")
+	fbParsed2, _ := url.Parse(fbStart2.AuthURL)
+	if _, err := svc.CompleteOAuthCallback(ctx, "facebook", "mock_facebook_victim@acme.com", fbParsed2.Query().Get("state"), fbStart2.EncryptedCookie, uuid.Nil, SessionMetadata{}); !errors.Is(err, ErrOAuthAccountLinkRequired) {
+		t.Fatalf("expected Facebook auto-link to be blocked by Pre-ATO policy, got %v", err)
 	}
 }
