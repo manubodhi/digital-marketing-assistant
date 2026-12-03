@@ -2,10 +2,33 @@ import type { components } from './types';
 
 export type UserDTO = components['schemas']['UserDTO'];
 export type AuthData = components['schemas']['AuthData'];
+export type LoginData = components['schemas']['LoginData'];
 export type WorkspaceSummary = components['schemas']['WorkspaceSummary'];
 export type RegisterRequest = components['schemas']['RegisterRequest'];
 export type LoginRequest = components['schemas']['LoginRequest'];
+export type ForgotPasswordRequest = components['schemas']['ForgotPasswordRequest'];
+export type ResetPasswordRequest = components['schemas']['ResetPasswordRequest'];
+export type VerifyEmailRequest = components['schemas']['VerifyEmailRequest'];
+export type TwoFactorStatusData = components['schemas']['TwoFactorStatusData'];
+export type TwoFactorSetupData = components['schemas']['TwoFactorSetupData'];
+export type TwoFactorBackupCodesData = components['schemas']['TwoFactorBackupCodesData'];
+export type TwoFactorLoginRequest = components['schemas']['TwoFactorLoginRequest'];
+export type TwoFactorCodeRequest = components['schemas']['TwoFactorCodeRequest'];
+export type TwoFactorDisableRequest = components['schemas']['TwoFactorDisableRequest'];
+export type OAuthProviderDescriptor = components['schemas']['OAuthProviderDescriptor'];
+export type OAuthStartRequest = components['schemas']['OAuthStartRequest'];
+export type OAuthStartData = components['schemas']['OAuthStartData'];
+export type OAuthCallbackRequest = components['schemas']['OAuthCallbackRequest'];
+export type OAuthCallbackData = components['schemas']['OAuthCallbackData'];
+export type UserIdentityDTO = components['schemas']['UserIdentityDTO'];
+export type UserIdentitiesData = components['schemas']['UserIdentitiesData'];
 export type CreateWorkspaceRequest = components['schemas']['CreateWorkspaceRequest'];
+export type WorkspaceMemberDTO = components['schemas']['WorkspaceMemberDTO'];
+export type WorkspaceInvitationDTO = components['schemas']['WorkspaceInvitationDTO'];
+export type CreateInvitationRequest = components['schemas']['CreateInvitationRequest'];
+export type UpdateMemberRoleRequest = components['schemas']['UpdateMemberRoleRequest'];
+export type AcceptInvitationRequest = components['schemas']['AcceptInvitationRequest'];
+export type MessageData = components['schemas']['MessageResponse']['data'];
 
 interface APIEnvelope<T> {
 	success: boolean;
@@ -19,21 +42,49 @@ interface APIEnvelope<T> {
 export class APIClient {
 	private baseUrl: string;
 	private token: string | null = null;
+	private lastAuthData: AuthData | null = null;
 	private workspaceId: string | null = null;
+	private refreshPromise: Promise<AuthData | null> | null = null;
+	private onSessionRefreshed?: (data: AuthData) => void;
+	private onSessionExpired?: () => void;
 
 	constructor(baseUrl = 'http://localhost:8080/api/v1') {
 		this.baseUrl = baseUrl;
 	}
 
+	getToken(): string | null {
+		return this.token;
+	}
+
 	setToken(token: string | null) {
 		this.token = token;
+		if (!token || (this.lastAuthData && this.lastAuthData.accessToken !== token)) {
+			this.lastAuthData = null;
+		}
+	}
+
+	syncExternalSession(data: AuthData) {
+		this.token = data.accessToken;
+		this.lastAuthData = data;
 	}
 
 	setWorkspaceId(workspaceId: string | null) {
 		this.workspaceId = workspaceId;
 	}
 
-	private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+	setSessionHandlers(
+		onRefreshed: (data: AuthData) => void,
+		onExpired: () => void
+	) {
+		this.onSessionRefreshed = onRefreshed;
+		this.onSessionExpired = onExpired;
+	}
+
+	private async request<T>(
+		endpoint: string,
+		options: RequestInit = {},
+		allowRetry = true
+	): Promise<T> {
 		const headers: Record<string, string> = {
 			'Content-Type': 'application/json',
 			...(options.headers as Record<string, string>)
@@ -43,14 +94,42 @@ export class APIClient {
 			headers['Authorization'] = `Bearer ${this.token}`;
 		}
 
-		if (this.workspaceId) {
+		if (this.workspaceId && !headers['X-Workspace-ID']) {
 			headers['X-Workspace-ID'] = this.workspaceId;
 		}
 
+		const tokenAt401 = this.token;
+
 		const res = await fetch(`${this.baseUrl}${endpoint}`, {
 			...options,
+			credentials: 'include',
 			headers
 		});
+
+		const isAuthPublicEndpoint =
+			endpoint === '/auth/login' ||
+			endpoint === '/auth/2fa/login' ||
+			endpoint === '/auth/register' ||
+			endpoint === '/auth/refresh' ||
+			endpoint === '/auth/logout' ||
+			endpoint === '/auth/forgot-password' ||
+			endpoint === '/auth/reset-password' ||
+			endpoint === '/auth/verify-email' ||
+			endpoint === '/auth/oauth/providers' ||
+			(endpoint.startsWith('/auth/oauth/') && endpoint.endsWith('/callback'));
+
+		if (
+			res.status === 401 &&
+			allowRetry &&
+			!isAuthPublicEndpoint &&
+			(tokenAt401 !== null || !endpoint.startsWith('/auth/oauth/'))
+		) {
+			const refreshed = await this.tryRefreshOnce(tokenAt401);
+			if (refreshed) {
+				return this.request<T>(endpoint, options, false);
+			}
+			this.onSessionExpired?.();
+		}
 
 		let json: APIEnvelope<T> | null = null;
 		const contentType = res.headers.get('content-type') ?? '';
@@ -69,6 +148,54 @@ export class APIClient {
 		return json.data;
 	}
 
+	async tryRefreshOnce(expectedOldToken?: string | null): Promise<AuthData | null> {
+		if (this.refreshPromise) {
+			return this.refreshPromise;
+		}
+
+		const baselineToken = expectedOldToken !== undefined ? expectedOldToken : this.token;
+
+		const executeRefresh = async (): Promise<AuthData | null> => {
+			// Post-lock check: another tab may have already rotated the token & synced via BroadcastChannel
+			if (
+				this.token &&
+				this.token !== baselineToken &&
+				this.lastAuthData?.accessToken === this.token
+			) {
+				return this.lastAuthData;
+			}
+
+			try {
+				const data = await this.request<AuthData>(
+					'/auth/refresh',
+					{ method: 'POST' },
+					false
+				);
+				this.token = data.accessToken;
+				this.lastAuthData = data;
+				this.onSessionRefreshed?.(data);
+				return data;
+			} catch {
+				this.token = null;
+				this.lastAuthData = null;
+				return null;
+			}
+		};
+
+		this.refreshPromise = (async () => {
+			try {
+				if (typeof navigator !== 'undefined' && navigator.locks) {
+					return await navigator.locks.request('dma_auth_refresh', executeRefresh);
+				}
+				return await executeRefresh();
+			} finally {
+				this.refreshPromise = null;
+			}
+		})();
+
+		return this.refreshPromise;
+	}
+
 	async register(email: string, password: string, fullName: string): Promise<AuthData> {
 		const body: RegisterRequest = { email, password, fullName };
 		return this.request<AuthData>('/auth/register', {
@@ -77,11 +204,129 @@ export class APIClient {
 		});
 	}
 
-	async login(email: string, password: string): Promise<AuthData> {
+	async login(email: string, password: string): Promise<LoginData> {
 		const body: LoginRequest = { email, password };
-		return this.request<AuthData>('/auth/login', {
+		return this.request<LoginData>('/auth/login', {
 			method: 'POST',
 			body: JSON.stringify(body)
+		});
+	}
+
+	async verifyTwoFactorLogin(challengeToken: string, code: string): Promise<AuthData> {
+		const body: TwoFactorLoginRequest = { challengeToken, code };
+		return this.request<AuthData>('/auth/2fa/login', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async getTwoFactorStatus(): Promise<TwoFactorStatusData> {
+		return this.request<TwoFactorStatusData>('/auth/2fa/status');
+	}
+
+	async setupTwoFactor(): Promise<TwoFactorSetupData> {
+		return this.request<TwoFactorSetupData>('/auth/2fa/setup', {
+			method: 'POST'
+		});
+	}
+
+	async enableTwoFactor(code: string): Promise<TwoFactorBackupCodesData> {
+		const body: TwoFactorCodeRequest = { code };
+		return this.request<TwoFactorBackupCodesData>('/auth/2fa/enable', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async disableTwoFactor(password: string, code: string): Promise<MessageData> {
+		const body: TwoFactorDisableRequest = { password, code };
+		return this.request<MessageData>('/auth/2fa/disable', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async regenerateBackupCodes(code: string): Promise<TwoFactorBackupCodesData> {
+		const body: TwoFactorCodeRequest = { code };
+		return this.request<TwoFactorBackupCodesData>('/auth/2fa/backup-codes/regenerate', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async listOAuthProviders(): Promise<OAuthProviderDescriptor[]> {
+		return this.request<OAuthProviderDescriptor[]>('/auth/oauth/providers');
+	}
+
+	async startOAuth(
+		provider: 'google' | 'facebook',
+		intent: 'login' | 'link' = 'login',
+		redirect?: string
+	): Promise<OAuthStartData> {
+		const body: OAuthStartRequest = redirect ? { intent, redirect } : { intent };
+		return this.request<OAuthStartData>(`/auth/oauth/${provider}/start`, {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async completeOAuthCallback(
+		provider: string,
+		code: string,
+		state: string
+	): Promise<OAuthCallbackData> {
+		const body: OAuthCallbackRequest = { code, state };
+		return this.request<OAuthCallbackData>(`/auth/oauth/${provider}/callback`, {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async listIdentities(): Promise<UserIdentitiesData> {
+		return this.request<UserIdentitiesData>('/auth/identities');
+	}
+
+	async unlinkIdentity(provider: 'google' | 'facebook'): Promise<MessageData> {
+		return this.request<MessageData>(`/auth/identities/${provider}`, {
+			method: 'DELETE'
+		});
+	}
+
+	async refresh(): Promise<AuthData> {
+		return this.request<AuthData>('/auth/refresh', { method: 'POST' }, false);
+	}
+
+	async logout(): Promise<MessageData> {
+		return this.request<MessageData>('/auth/logout', { method: 'POST' }, false);
+	}
+
+	async forgotPassword(email: string): Promise<MessageData> {
+		const body: ForgotPasswordRequest = { email };
+		return this.request<MessageData>('/auth/forgot-password', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async resetPassword(token: string, newPassword: string): Promise<MessageData> {
+		const body: ResetPasswordRequest = { token, newPassword };
+		return this.request<MessageData>('/auth/reset-password', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async verifyEmail(token: string): Promise<MessageData> {
+		const body: VerifyEmailRequest = { token };
+		return this.request<MessageData>('/auth/verify-email', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async resendVerification(): Promise<MessageData> {
+		return this.request<MessageData>('/auth/resend-verification', {
+			method: 'POST'
 		});
 	}
 
@@ -92,6 +337,66 @@ export class APIClient {
 	async createWorkspace(name: string, slug?: string): Promise<WorkspaceSummary> {
 		const body: CreateWorkspaceRequest = slug ? { name, slug } : { name };
 		return this.request<WorkspaceSummary>('/workspaces', {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async listMembers(workspaceId: string): Promise<WorkspaceMemberDTO[]> {
+		return this.request<WorkspaceMemberDTO[]>(`/workspaces/${workspaceId}/members`, {
+			headers: { 'X-Workspace-ID': workspaceId }
+		});
+	}
+
+	async updateMemberRole(
+		workspaceId: string,
+		memberId: string,
+		role: UpdateMemberRoleRequest['role']
+	): Promise<WorkspaceMemberDTO> {
+		const body: UpdateMemberRoleRequest = { role };
+		return this.request<WorkspaceMemberDTO>(`/workspaces/${workspaceId}/members/${memberId}/role`, {
+			method: 'PUT',
+			headers: { 'X-Workspace-ID': workspaceId },
+			body: JSON.stringify(body)
+		});
+	}
+
+	async removeMember(workspaceId: string, memberId: string): Promise<MessageData> {
+		return this.request<MessageData>(`/workspaces/${workspaceId}/members/${memberId}`, {
+			method: 'DELETE',
+			headers: { 'X-Workspace-ID': workspaceId }
+		});
+	}
+
+	async listInvitations(workspaceId: string): Promise<WorkspaceInvitationDTO[]> {
+		return this.request<WorkspaceInvitationDTO[]>(`/workspaces/${workspaceId}/invitations`, {
+			headers: { 'X-Workspace-ID': workspaceId }
+		});
+	}
+
+	async createInvitation(
+		workspaceId: string,
+		email: string,
+		role: CreateInvitationRequest['role']
+	): Promise<WorkspaceInvitationDTO> {
+		const body: CreateInvitationRequest = { email, role };
+		return this.request<WorkspaceInvitationDTO>(`/workspaces/${workspaceId}/invitations`, {
+			method: 'POST',
+			headers: { 'X-Workspace-ID': workspaceId },
+			body: JSON.stringify(body)
+		});
+	}
+
+	async revokeInvitation(workspaceId: string, invitationId: string): Promise<MessageData> {
+		return this.request<MessageData>(`/workspaces/${workspaceId}/invitations/${invitationId}`, {
+			method: 'DELETE',
+			headers: { 'X-Workspace-ID': workspaceId }
+		});
+	}
+
+	async acceptInvitation(token: string): Promise<WorkspaceSummary> {
+		const body: AcceptInvitationRequest = { token };
+		return this.request<WorkspaceSummary>('/workspaces/invitations/accept', {
 			method: 'POST',
 			body: JSON.stringify(body)
 		});

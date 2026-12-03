@@ -64,7 +64,28 @@ paths:
               $ref: "#/components/schemas/LoginRequest"
       responses:
         "200":
-          description: Login successful
+          description: Login successful or MFA challenge issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/2fa/login:
+    post:
+      summary: Complete login with TOTP code or single-use backup code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TwoFactorLoginRequest"
+      responses:
+        "200":
+          description: Two-factor verification successful
           content:
             application/json:
               schema:
@@ -72,6 +93,331 @@ paths:
         "400":
           $ref: "#/components/responses/ErrorResponse"
         "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/2fa/status:
+    get:
+      summary: Get current user two-factor authentication status
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Two-factor status retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TwoFactorStatusResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/2fa/setup:
+    post:
+      summary: Generate pending AES-256-GCM encrypted TOTP secret and otpauth URI
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Pending TOTP setup initialized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TwoFactorSetupResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/2fa/enable:
+    post:
+      summary: Verify TOTP code and enable 2FA with backup codes
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TwoFactorCodeRequest"
+      responses:
+        "200":
+          description: Two-factor authentication enabled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TwoFactorBackupCodesResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/2fa/disable:
+    post:
+      summary: Disable 2FA after verifying password and TOTP or backup code
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TwoFactorDisableRequest"
+      responses:
+        "200":
+          description: Two-factor authentication disabled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/2fa/backup-codes/regenerate:
+    post:
+      summary: Regenerate single-use TOTP backup codes
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TwoFactorCodeRequest"
+      responses:
+        "200":
+          description: Backup codes regenerated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TwoFactorBackupCodesResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/refresh:
+    post:
+      summary: Rotate refresh token cookie and issue a fresh access token
+      responses:
+        "200":
+          description: Token refreshed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/logout:
+    post:
+      summary: Revoke refresh token family and clear session cookie
+      responses:
+        "200":
+          description: Logged out successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /auth/forgot-password:
+    post:
+      summary: Request a password reset email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForgotPasswordRequest"
+      responses:
+        "200":
+          description: Reset instructions sent if email exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/reset-password:
+    post:
+      summary: Reset password using single-use reset token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordRequest"
+      responses:
+        "200":
+          description: Password reset successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/verify-email:
+    post:
+      summary: Verify user email address using single-use verification token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyEmailRequest"
+      responses:
+        "200":
+          description: Email verified successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/resend-verification:
+    post:
+      summary: Resend email verification link to the authenticated user
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Verification email sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/oauth/providers:
+    get:
+      summary: List enabled plug-and-play OAuth providers
+      responses:
+        "200":
+          description: Configured OAuth providers
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/OAuthProviderDescriptor"
+
+  /auth/oauth/{provider}/start:
+    post:
+      summary: Initialize OAuth 2.0 + PKCE login or account linking flow
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [google, facebook]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OAuthStartRequest"
+      responses:
+        "200":
+          description: OAuth authorization URL and state cookie issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthStartResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/oauth/{provider}/callback:
+    post:
+      summary: Complete OAuth 2.0 callback using authorization code and PKCE state cookie
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [google, facebook]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OAuthCallbackRequest"
+      responses:
+        "200":
+          description: OAuth login or account link completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthCallbackResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/identities:
+    get:
+      summary: List connected OAuth identities for the authenticated user
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Connected OAuth identities
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserIdentitiesResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/identities/{provider}:
+    delete:
+      summary: Unlink a connected OAuth identity from the authenticated user
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [google, facebook]
+      responses:
+        "200":
+          description: Identity unlinked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
           $ref: "#/components/responses/ErrorResponse"
 
   /workspaces:
@@ -110,6 +456,263 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkspaceResponse"
+
+  /workspaces/invitations/accept:
+    post:
+      summary: Accept a workspace invitation using the opaque token
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AcceptInvitationRequest"
+      responses:
+        "200":
+          description: Invitation accepted and membership granted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/members:
+    get:
+      summary: List members in a workspace
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: List of workspace members
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WorkspaceMemberDTO"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/members/{memberId}/role:
+    put:
+      summary: Update a workspace member role
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMemberRoleRequest"
+      responses:
+        "200":
+          description: Member role updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: "#/components/schemas/WorkspaceMemberDTO"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/members/{memberId}:
+    delete:
+      summary: Remove a member from a workspace
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Member removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/invitations:
+    get:
+      summary: List pending invitations for a workspace
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: List of pending workspace invitations
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WorkspaceInvitationDTO"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+    post:
+      summary: Invite a user to join a workspace
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInvitationRequest"
+      responses:
+        "201":
+          description: Invitation created and email dispatched
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: "#/components/schemas/WorkspaceInvitationDTO"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/invitations/{invitationId}:
+    delete:
+      summary: Revoke a pending workspace invitation
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: invitationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Invitation revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
 
   /workspaces/{id}/brand-kit:
     get:
@@ -210,6 +813,51 @@ components:
         password:
           type: string
 
+    ForgotPasswordRequest:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+          format: email
+
+    ResetPasswordRequest:
+      type: object
+      required:
+        - token
+        - newPassword
+      properties:
+        token:
+          type: string
+        newPassword:
+          type: string
+          minLength: 8
+
+    VerifyEmailRequest:
+      type: object
+      required:
+        - token
+      properties:
+        token:
+          type: string
+
+    MessageResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+          required:
+            - message
+          properties:
+            message:
+              type: string
+
     AuthResponse:
       type: object
       required:
@@ -231,6 +879,262 @@ components:
           type: string
         user:
           $ref: "#/components/schemas/UserDTO"
+
+    LoginResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/LoginData"
+
+    LoginData:
+      type: object
+      properties:
+        mfaRequired:
+          type: boolean
+        challengeToken:
+          type: string
+        accessToken:
+          type: string
+        user:
+          $ref: "#/components/schemas/UserDTO"
+
+    TwoFactorLoginRequest:
+      type: object
+      required:
+        - challengeToken
+        - code
+      properties:
+        challengeToken:
+          type: string
+        code:
+          type: string
+
+    TwoFactorCodeRequest:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+
+    TwoFactorDisableRequest:
+      type: object
+      required:
+        - code
+      properties:
+        password:
+          type: string
+        code:
+          type: string
+
+    TwoFactorStatusResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/TwoFactorStatusData"
+
+    TwoFactorStatusData:
+      type: object
+      required:
+        - enabled
+        - backupCodesRemaining
+      properties:
+        enabled:
+          type: boolean
+        backupCodesRemaining:
+          type: integer
+
+    TwoFactorSetupResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/TwoFactorSetupData"
+
+    TwoFactorSetupData:
+      type: object
+      required:
+        - secret
+        - otpauthUrl
+      properties:
+        secret:
+          type: string
+        otpauthUrl:
+          type: string
+
+    TwoFactorBackupCodesResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/TwoFactorBackupCodesData"
+
+    TwoFactorBackupCodesData:
+      type: object
+      required:
+        - enabled
+        - backupCodes
+      properties:
+        enabled:
+          type: boolean
+        backupCodes:
+          type: array
+          items:
+            type: string
+
+    OAuthProviderDescriptor:
+      type: object
+      required:
+        - provider
+        - displayName
+        - mode
+      properties:
+        provider:
+          type: string
+        displayName:
+          type: string
+        mode:
+          type: string
+          enum: [mock, live, disabled]
+
+    OAuthStartRequest:
+      type: object
+      properties:
+        intent:
+          type: string
+          enum: [login, link]
+        redirect:
+          type: string
+
+    OAuthStartResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/OAuthStartData"
+
+    OAuthStartData:
+      type: object
+      required:
+        - authUrl
+        - provider
+        - mode
+      properties:
+        authUrl:
+          type: string
+        provider:
+          type: string
+        mode:
+          type: string
+
+    OAuthCallbackRequest:
+      type: object
+      required:
+        - code
+        - state
+      properties:
+        code:
+          type: string
+        state:
+          type: string
+
+    OAuthCallbackResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/OAuthCallbackData"
+
+    OAuthCallbackData:
+      type: object
+      required:
+        - intent
+      properties:
+        intent:
+          type: string
+          enum: [login, link]
+        linkedProvider:
+          type: string
+        safeRedirect:
+          type: string
+        mfaRequired:
+          type: boolean
+        challengeToken:
+          type: string
+        accessToken:
+          type: string
+        user:
+          $ref: "#/components/schemas/UserDTO"
+
+    UserIdentityDTO:
+      type: object
+      required:
+        - id
+        - provider
+        - providerEmail
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        provider:
+          type: string
+          enum: [google, facebook]
+        providerEmail:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    UserIdentitiesResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/UserIdentitiesData"
+
+    UserIdentitiesData:
+      type: object
+      required:
+        - hasPassword
+        - identities
+      properties:
+        hasPassword:
+          type: boolean
+        identities:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserIdentityDTO"
 
     UserDTO:
       type: object
@@ -368,3 +1272,84 @@ components:
         updatedAt:
           type: string
           format: date-time
+
+    WorkspaceMemberDTO:
+      type: object
+      required:
+        - userId
+        - email
+        - fullName
+        - role
+        - joinedAt
+      properties:
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+        fullName:
+          type: string
+        role:
+          type: string
+          enum: [owner, admin, member]
+        joinedAt:
+          type: string
+          format: date-time
+
+    WorkspaceInvitationDTO:
+      type: object
+      required:
+        - id
+        - workspaceId
+        - email
+        - role
+        - expiresAt
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        email:
+          type: string
+        role:
+          type: string
+          enum: [admin, member]
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateInvitationRequest:
+      type: object
+      required:
+        - email
+        - role
+      properties:
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [admin, member]
+
+    UpdateMemberRoleRequest:
+      type: object
+      required:
+        - role
+      properties:
+        role:
+          type: string
+          enum: [admin, member]
+
+    AcceptInvitationRequest:
+      type: object
+      required:
+        - token
+      properties:
+        token:
+          type: string

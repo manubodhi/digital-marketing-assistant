@@ -48,6 +48,26 @@ func Auth(tm *token.TokenManager) func(http.Handler) http.Handler {
 	}
 }
 
+// OptionalAuth populates user claims into context if a valid Bearer access token is present,
+// but allows unauthenticated requests to proceed without error.
+func OptionalAuth(tm *token.TokenManager) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			authHeader := r.Header.Get("Authorization")
+			parts := strings.Split(authHeader, " ")
+			if len(parts) == 2 && strings.ToLower(parts[0]) == "bearer" {
+				if claims, err := tm.VerifyToken(parts[1]); err == nil {
+					ctx := context.WithValue(r.Context(), UserIDKey, claims.UserID)
+					ctx = context.WithValue(ctx, UserEmailKey, claims.Email)
+					next.ServeHTTP(w, r.WithContext(ctx))
+					return
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 func GetUserID(ctx context.Context) (uuid.UUID, bool) {
 	id, ok := ctx.Value(UserIDKey).(uuid.UUID)
 	return id, ok

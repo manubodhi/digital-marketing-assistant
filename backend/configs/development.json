@@ -1,0 +1,17 @@
+{
+  "integrations": {
+    "mailer": {
+      "mode": "log"
+    },
+    "oauth": {
+      "google": {
+        "mode": "mock",
+        "redirectUrl": "http://localhost:5173/oauth/callback/google"
+      },
+      "facebook": {
+        "mode": "mock",
+        "redirectUrl": "http://localhost:5173/oauth/callback/facebook"
+      }
+    }
+  }
+}

@@ -177,7 +177,8 @@ CREATE TABLE user_identities (
     provider_email VARCHAR(255) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT uq_provider_uid UNIQUE (provider, provider_user_id)
+    CONSTRAINT uq_provider_uid UNIQUE (provider, provider_user_id),
+    CONSTRAINT uq_user_provider UNIQUE (user_id, provider)
 );
 CREATE INDEX idx_user_identities_user ON user_identities(user_id);
 
@@ -256,6 +257,26 @@ CREATE TABLE workspace_members (
     PRIMARY KEY (workspace_id, user_id)
 );
 CREATE INDEX idx_workspace_members_user ON workspace_members(user_id);
+
+-- 8b. Workspace Invitations (Team Onboarding)
+CREATE TABLE workspace_invitations (
+    id UUID PRIMARY KEY,
+    workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    email VARCHAR(255) NOT NULL,
+    role VARCHAR(50) NOT NULL DEFAULT 'member' CHECK (role IN ('admin', 'member')),
+    token_hash VARCHAR(64) NOT NULL UNIQUE,
+    invited_by UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    accepted_at TIMESTAMPTZ,
+    revoked_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX idx_workspace_invitations_pending_email
+ON workspace_invitations(workspace_id, LOWER(email))
+WHERE accepted_at IS NULL AND revoked_at IS NULL;
+CREATE INDEX idx_workspace_invitations_workspace
+ON workspace_invitations(workspace_id)
+WHERE accepted_at IS NULL AND revoked_at IS NULL;
 
 -- ============================================================================
 -- CLUSTER C: MARKETING & CREATIVE DOMAINS (TENANT SCOPED)

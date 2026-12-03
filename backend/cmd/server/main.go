@@ -14,7 +14,9 @@ import (
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/config"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database/db"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/mailer"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/middleware"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/oauth"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/response"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/token"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/workspace"
@@ -27,26 +29,36 @@ func main() {
 	}
 	ctx := context.Background()
 
-	// 1. Database Connection Pool
+	// 1. Database Connection Pool & Embedded Schema Migrations
 	pool, err := database.NewPool(ctx, cfg.DatabaseURL)
 	if err != nil {
 		log.Fatalf("Fatal: Failed to initialize database: %v", err)
 	}
 	defer pool.Close()
 
+	if err := database.RunMigrations(ctx, pool); err != nil {
+		log.Fatalf("Fatal: Failed to apply database migrations: %v", err)
+	}
+
 	// 2. sqlc Queries Engine
 	queries := db.New(pool)
 
-	// 3. Platform Managers
+	// 3. Platform Managers & Plug-and-Play Integration Registries
 	tokenManager := token.NewTokenManager(cfg.JWTSecret, 15*time.Minute)
+	mailSender := mailer.NewLogSender(cfg.FrontendURL)
+	oauthRegistry, err := oauth.NewRegistryFromConfig(cfg.Environment, cfg.Integrations.OAuth, nil)
+	if err != nil {
+		log.Fatalf("Fatal: Failed to initialize OAuth registry: %v", err)
+	}
+	log.Printf("Configuration initialized (%s)", cfg.RedactedSummary())
 
 	// 4. Domain Repositories & Services (Constructor Factory Pattern)
-	authRepo := auth.NewRepository(queries)
-	authService := auth.NewService(authRepo, tokenManager)
-	authHandler := auth.NewHandler(authService)
+	authRepo := auth.NewRepository(pool, queries)
+	authService := auth.NewService(authRepo, tokenManager, mailSender, cfg.TOTPEncryptionKey, oauthRegistry)
+	authHandler := auth.NewHandler(authService, cfg.CookieSecure)
 
-	workspaceRepo := workspace.NewRepository(queries)
-	workspaceService := workspace.NewService(workspaceRepo)
+	workspaceRepo := workspace.NewRepository(pool, queries)
+	workspaceService := workspace.NewService(workspaceRepo, mailSender)
 	workspaceHandler := workspace.NewHandler(workspaceService)
 
 	// 5. HTTP Router
@@ -59,7 +71,7 @@ func main() {
 	r.Use(chimw.Timeout(60 * time.Second))
 
 	r.Use(cors.Handler(cors.Options{
-		AllowedOrigins:   []string{"http://localhost:5173", "http://localhost:3000"},
+		AllowedOrigins:   cfg.CORSAllowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-Workspace-ID"},
 		AllowCredentials: true,
@@ -85,6 +97,31 @@ func main() {
 		r.Route("/auth", func(r chi.Router) {
 			r.Post("/register", authHandler.Register)
 			r.Post("/login", authHandler.Login)
+			r.Post("/2fa/login", authHandler.VerifyTwoFactorLogin)
+			r.Post("/refresh", authHandler.Refresh)
+			r.Post("/logout", authHandler.Logout)
+			r.Post("/forgot-password", authHandler.ForgotPassword)
+			r.Post("/reset-password", authHandler.ResetPassword)
+			r.Post("/verify-email", authHandler.VerifyEmail)
+			r.Get("/oauth/providers", authHandler.ListOAuthProviders)
+
+			r.Group(func(r chi.Router) {
+				r.Use(middleware.OptionalAuth(tokenManager))
+				r.Post("/oauth/{provider}/start", authHandler.StartOAuth)
+				r.Post("/oauth/{provider}/callback", authHandler.OAuthCallback)
+			})
+
+			r.Group(func(r chi.Router) {
+				r.Use(middleware.Auth(tokenManager))
+				r.Post("/resend-verification", authHandler.ResendVerification)
+				r.Get("/identities", authHandler.ListIdentities)
+				r.Delete("/identities/{provider}", authHandler.UnlinkIdentity)
+				r.Get("/2fa/status", authHandler.GetTwoFactorStatus)
+				r.Post("/2fa/setup", authHandler.SetupTwoFactor)
+				r.Post("/2fa/enable", authHandler.EnableTwoFactor)
+				r.Post("/2fa/disable", authHandler.DisableTwoFactor)
+				r.Post("/2fa/backup-codes/regenerate", authHandler.RegenerateBackupCodes)
+			})
 		})
 
 		// Protected Workspace Routes
@@ -94,6 +131,27 @@ func main() {
 			r.Route("/workspaces", func(r chi.Router) {
 				r.Get("/", workspaceHandler.ListWorkspaces)
 				r.Post("/", workspaceHandler.CreateWorkspace)
+				r.Post("/invitations/accept", workspaceHandler.AcceptInvitation)
+
+				// Tenant-Isolated Workspace Routes
+				r.Route("/{workspaceId}", func(r chi.Router) {
+					r.Use(middleware.TenantGuard(workspaceService))
+
+					r.Get("/members", workspaceHandler.ListMembers)
+
+					r.Group(func(r chi.Router) {
+						r.Use(middleware.RequireRoles("owner", "admin"))
+						r.Get("/invitations", workspaceHandler.ListInvitations)
+						r.Post("/invitations", workspaceHandler.CreateInvitation)
+						r.Delete("/invitations/{invitationId}", workspaceHandler.RevokeInvitation)
+						r.Delete("/members/{memberId}", workspaceHandler.RemoveMember)
+					})
+
+					r.Group(func(r chi.Router) {
+						r.Use(middleware.RequireRoles("owner"))
+						r.Put("/members/{memberId}/role", workspaceHandler.UpdateMemberRole)
+					})
+				})
 			})
 		})
 	})

@@ -6,6 +6,18 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+*.local.json
+*.local.yaml
+*.local.yml
+backend/configs/local.json
+backend/configs/*.local.json
+config.*.json
+config.*.yaml
+config.*.yml
+!*.example.json
+!*.example.yaml
+!*.example.yml
+secrets/
 
 # Node / Frontend
 node_modules/

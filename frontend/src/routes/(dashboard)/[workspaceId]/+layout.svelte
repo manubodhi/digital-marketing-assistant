@@ -12,8 +12,11 @@
 		Palette,
 		Megaphone,
 		CalendarDays,
+		Users,
+		ShieldCheck,
 		LogOut,
-		Sparkles
+		Sparkles,
+		MailWarning
 	} from 'lucide-svelte';
 
 	let { children } = $props();
@@ -23,7 +26,9 @@
 	let wsId = $derived(workspaceStore.currentWorkspace?.id || $page.params.workspaceId);
 
 	onMount(async () => {
-		if (!authStore.isAuthenticated) {
+		const authenticated = await authStore.initializeSession();
+		if (!authenticated) {
+			workspaceStore.clear();
 			goto('/login');
 			return;
 		}
@@ -47,6 +52,11 @@
 
 	$effect(() => {
 		if (!isReady) return;
+		if (!authStore.isAuthenticated) {
+			workspaceStore.clear();
+			goto('/login');
+			return;
+		}
 		const paramId = $page.params.workspaceId;
 		if (paramId && workspaceStore.currentWorkspace?.id !== paramId) {
 			if (!workspaceStore.selectWorkspace(paramId) && workspaceStore.currentWorkspace) {
@@ -59,8 +69,8 @@
 		goto(`/${workspaceId}/overview`);
 	}
 
-	function handleLogout() {
-		authStore.logout();
+	async function handleLogout() {
+		await authStore.logout();
 		workspaceStore.clear();
 		goto('/login');
 	}
@@ -80,6 +90,7 @@
 		<nav class="flex-1 p-3 space-y-1">
 			<a
 				href="/{wsId}/overview"
+				aria-current={currentPath.includes('/overview') ? 'page' : undefined}
 				class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors {currentPath.includes('/overview')
 					? 'bg-muted text-foreground'
 					: 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
@@ -90,6 +101,7 @@
 
 			<a
 				href="/{wsId}/brand-kit"
+				aria-current={currentPath.includes('/brand-kit') ? 'page' : undefined}
 				class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors {currentPath.includes('/brand-kit')
 					? 'bg-muted text-foreground'
 					: 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
@@ -100,6 +112,7 @@
 
 			<a
 				href="/{wsId}/campaigns"
+				aria-current={currentPath.includes('/campaigns') ? 'page' : undefined}
 				class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors {currentPath.includes('/campaigns')
 					? 'bg-muted text-foreground'
 					: 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
@@ -110,12 +123,35 @@
 
 			<a
 				href="/{wsId}/calendar"
+				aria-current={currentPath.includes('/calendar') ? 'page' : undefined}
 				class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors {currentPath.includes('/calendar')
 					? 'bg-muted text-foreground'
 					: 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
 			>
 				<CalendarDays class="w-4 h-4" />
 				<span>Social Calendar</span>
+			</a>
+
+			<a
+				href="/{wsId}/team"
+				aria-current={currentPath.includes('/team') ? 'page' : undefined}
+				class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors {currentPath.includes('/team')
+					? 'bg-muted text-foreground'
+					: 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
+			>
+				<Users class="w-4 h-4" />
+				<span>Team</span>
+			</a>
+
+			<a
+				href="/{wsId}/security"
+				aria-current={currentPath.includes('/security') ? 'page' : undefined}
+				class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors {currentPath.includes('/security')
+					? 'bg-muted text-foreground'
+					: 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
+			>
+				<ShieldCheck class="w-4 h-4" />
+				<span>Security</span>
 			</a>
 		</nav>
 
@@ -155,7 +191,33 @@
 		</header>
 
 		<!-- Content View -->
-		<main class="flex-1 p-8 overflow-y-auto max-w-7xl">
+		<main class="flex-1 p-8 overflow-y-auto max-w-7xl w-full mx-auto space-y-6">
+			{#if isReady && authStore.user && !authStore.user.isEmailVerified}
+				<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl border border-border bg-card text-xs">
+					<div class="flex items-center gap-2.5 text-muted-foreground">
+						<MailWarning class="w-4 h-4 text-primary shrink-0" />
+						<span>
+							Please verify <span class="font-medium text-foreground">{authStore.user.email}</span> to enable team invites and ad account connections.
+						</span>
+					</div>
+					<div class="flex items-center gap-3 shrink-0">
+						{#if authStore.errorMessage}
+							<span role="alert" class="text-destructive font-medium">{authStore.errorMessage}</span>
+						{:else if authStore.successMessage}
+							<span role="status" class="text-emerald-500 font-medium">{authStore.successMessage}</span>
+						{/if}
+						<button
+							type="button"
+							onclick={() => authStore.resendVerification()}
+							disabled={authStore.isLoading}
+							class="px-3 py-1 rounded-md bg-secondary text-secondary-foreground hover:bg-secondary/80 border border-border font-medium cursor-pointer disabled:opacity-50"
+						>
+							{authStore.isLoading ? 'Sending...' : 'Resend Verification'}
+						</button>
+					</div>
+				</div>
+			{/if}
+
 			{#if !isReady}
 				<div class="space-y-6">
 					<Skeleton class="h-8 w-56" />

@@ -11,6 +11,268 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const consumeAuthVerificationToken = `-- name: ConsumeAuthVerificationToken :one
+UPDATE auth_verification_tokens
+SET consumed_at = NOW()
+WHERE token_hash = $1
+  AND token_type = $2
+  AND consumed_at IS NULL
+  AND expires_at > NOW()
+RETURNING id, user_id, token_hash, token_type, expires_at, consumed_at, created_at
+`
+
+type ConsumeAuthVerificationTokenParams struct {
+	TokenHash string `json:"token_hash"`
+	TokenType string `json:"token_type"`
+}
+
+func (q *Queries) ConsumeAuthVerificationToken(ctx context.Context, arg ConsumeAuthVerificationTokenParams) (AuthVerificationToken, error) {
+	row := q.db.QueryRow(ctx, consumeAuthVerificationToken, arg.TokenHash, arg.TokenType)
+	var i AuthVerificationToken
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.TokenType,
+		&i.ExpiresAt,
+		&i.ConsumedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const consumeRefreshToken = `-- name: ConsumeRefreshToken :execrows
+UPDATE refresh_tokens
+SET is_consumed = TRUE, consumed_at = NOW()
+WHERE id = $1 AND is_consumed = FALSE
+`
+
+func (q *Queries) ConsumeRefreshToken(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, consumeRefreshToken, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const consumeUserBackupCode = `-- name: ConsumeUserBackupCode :one
+UPDATE user_totp_backup_codes
+SET used_at = NOW()
+WHERE user_id = $1
+  AND code_hash = $2
+  AND used_at IS NULL
+RETURNING id
+`
+
+type ConsumeUserBackupCodeParams struct {
+	UserID   pgtype.UUID `json:"user_id"`
+	CodeHash string      `json:"code_hash"`
+}
+
+func (q *Queries) ConsumeUserBackupCode(ctx context.Context, arg ConsumeUserBackupCodeParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, consumeUserBackupCode, arg.UserID, arg.CodeHash)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const countUnusedBackupCodes = `-- name: CountUnusedBackupCodes :one
+SELECT COUNT(*) FROM user_totp_backup_codes
+WHERE user_id = $1 AND used_at IS NULL
+`
+
+func (q *Queries) CountUnusedBackupCodes(ctx context.Context, userID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countUnusedBackupCodes, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countUserIdentitiesByUserID = `-- name: CountUserIdentitiesByUserID :one
+SELECT COUNT(*) FROM user_identities
+WHERE user_id = $1
+`
+
+func (q *Queries) CountUserIdentitiesByUserID(ctx context.Context, userID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countUserIdentitiesByUserID, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const createAuthVerificationToken = `-- name: CreateAuthVerificationToken :one
+INSERT INTO auth_verification_tokens (
+    id, user_id, token_hash, token_type, expires_at
+) VALUES (
+    $1, $2, $3, $4, $5
+) RETURNING id, user_id, token_hash, token_type, expires_at, consumed_at, created_at
+`
+
+type CreateAuthVerificationTokenParams struct {
+	ID        pgtype.UUID        `json:"id"`
+	UserID    pgtype.UUID        `json:"user_id"`
+	TokenHash string             `json:"token_hash"`
+	TokenType string             `json:"token_type"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+}
+
+func (q *Queries) CreateAuthVerificationToken(ctx context.Context, arg CreateAuthVerificationTokenParams) (AuthVerificationToken, error) {
+	row := q.db.QueryRow(ctx, createAuthVerificationToken,
+		arg.ID,
+		arg.UserID,
+		arg.TokenHash,
+		arg.TokenType,
+		arg.ExpiresAt,
+	)
+	var i AuthVerificationToken
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.TokenType,
+		&i.ExpiresAt,
+		&i.ConsumedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const createBackupCode = `-- name: CreateBackupCode :exec
+INSERT INTO user_totp_backup_codes (
+    id, user_id, code_hash
+) VALUES (
+    $1, $2, $3
+)
+`
+
+type CreateBackupCodeParams struct {
+	ID       pgtype.UUID `json:"id"`
+	UserID   pgtype.UUID `json:"user_id"`
+	CodeHash string      `json:"code_hash"`
+}
+
+func (q *Queries) CreateBackupCode(ctx context.Context, arg CreateBackupCodeParams) error {
+	_, err := q.db.Exec(ctx, createBackupCode, arg.ID, arg.UserID, arg.CodeHash)
+	return err
+}
+
+const createOAuthUser = `-- name: CreateOAuthUser :one
+INSERT INTO users (
+    id, email, full_name, is_email_verified
+) VALUES (
+    $1, $2, $3, $4
+) RETURNING id, email, password_hash, full_name, is_email_verified, totp_enabled, totp_secret_enc, created_at, updated_at
+`
+
+type CreateOAuthUserParams struct {
+	ID              pgtype.UUID `json:"id"`
+	Email           string      `json:"email"`
+	FullName        string      `json:"full_name"`
+	IsEmailVerified bool        `json:"is_email_verified"`
+}
+
+func (q *Queries) CreateOAuthUser(ctx context.Context, arg CreateOAuthUserParams) (User, error) {
+	row := q.db.QueryRow(ctx, createOAuthUser,
+		arg.ID,
+		arg.Email,
+		arg.FullName,
+		arg.IsEmailVerified,
+	)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.FullName,
+		&i.IsEmailVerified,
+		&i.TotpEnabled,
+		&i.TotpSecretEnc,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createRefreshToken = `-- name: CreateRefreshToken :one
+INSERT INTO refresh_tokens (
+    id, family_id, user_id, token_hash, parent_token_id, expires_at
+) VALUES (
+    $1, $2, $3, $4, $5, $6
+) RETURNING id, family_id, user_id, token_hash, parent_token_id, is_consumed, consumed_at, expires_at, created_at
+`
+
+type CreateRefreshTokenParams struct {
+	ID            pgtype.UUID        `json:"id"`
+	FamilyID      pgtype.UUID        `json:"family_id"`
+	UserID        pgtype.UUID        `json:"user_id"`
+	TokenHash     string             `json:"token_hash"`
+	ParentTokenID pgtype.UUID        `json:"parent_token_id"`
+	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
+}
+
+func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error) {
+	row := q.db.QueryRow(ctx, createRefreshToken,
+		arg.ID,
+		arg.FamilyID,
+		arg.UserID,
+		arg.TokenHash,
+		arg.ParentTokenID,
+		arg.ExpiresAt,
+	)
+	var i RefreshToken
+	err := row.Scan(
+		&i.ID,
+		&i.FamilyID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.ParentTokenID,
+		&i.IsConsumed,
+		&i.ConsumedAt,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const createRefreshTokenFamily = `-- name: CreateRefreshTokenFamily :one
+INSERT INTO refresh_token_families (
+    id, user_id, device_name, ip_address, user_agent
+) VALUES (
+    $1, $2, $3, $4, $5
+) RETURNING id, user_id, device_name, ip_address, user_agent, is_revoked, revoked_at, created_at, updated_at
+`
+
+type CreateRefreshTokenFamilyParams struct {
+	ID         pgtype.UUID `json:"id"`
+	UserID     pgtype.UUID `json:"user_id"`
+	DeviceName pgtype.Text `json:"device_name"`
+	IpAddress  pgtype.Text `json:"ip_address"`
+	UserAgent  pgtype.Text `json:"user_agent"`
+}
+
+func (q *Queries) CreateRefreshTokenFamily(ctx context.Context, arg CreateRefreshTokenFamilyParams) (RefreshTokenFamily, error) {
+	row := q.db.QueryRow(ctx, createRefreshTokenFamily,
+		arg.ID,
+		arg.UserID,
+		arg.DeviceName,
+		arg.IpAddress,
+		arg.UserAgent,
+	)
+	var i RefreshTokenFamily
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.DeviceName,
+		&i.IpAddress,
+		&i.UserAgent,
+		&i.IsRevoked,
+		&i.RevokedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (
     id, email, password_hash, full_name, is_email_verified
@@ -46,6 +308,145 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.TotpSecretEnc,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createUserIdentity = `-- name: CreateUserIdentity :one
+INSERT INTO user_identities (
+    id, user_id, provider, provider_user_id, provider_email
+) VALUES (
+    $1, $2, $3, $4, $5
+) RETURNING id, user_id, provider, provider_user_id, provider_email, created_at, updated_at
+`
+
+type CreateUserIdentityParams struct {
+	ID             pgtype.UUID `json:"id"`
+	UserID         pgtype.UUID `json:"user_id"`
+	Provider       string      `json:"provider"`
+	ProviderUserID string      `json:"provider_user_id"`
+	ProviderEmail  string      `json:"provider_email"`
+}
+
+func (q *Queries) CreateUserIdentity(ctx context.Context, arg CreateUserIdentityParams) (UserIdentity, error) {
+	row := q.db.QueryRow(ctx, createUserIdentity,
+		arg.ID,
+		arg.UserID,
+		arg.Provider,
+		arg.ProviderUserID,
+		arg.ProviderEmail,
+	)
+	var i UserIdentity
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Provider,
+		&i.ProviderUserID,
+		&i.ProviderEmail,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const deleteUserBackupCodes = `-- name: DeleteUserBackupCodes :exec
+DELETE FROM user_totp_backup_codes
+WHERE user_id = $1
+`
+
+func (q *Queries) DeleteUserBackupCodes(ctx context.Context, userID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteUserBackupCodes, userID)
+	return err
+}
+
+const deleteUserIdentityByProvider = `-- name: DeleteUserIdentityByProvider :execrows
+DELETE FROM user_identities
+WHERE user_id = $1 AND provider = $2
+`
+
+type DeleteUserIdentityByProviderParams struct {
+	UserID   pgtype.UUID `json:"user_id"`
+	Provider string      `json:"provider"`
+}
+
+func (q *Queries) DeleteUserIdentityByProvider(ctx context.Context, arg DeleteUserIdentityByProviderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUserIdentityByProvider, arg.UserID, arg.Provider)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const disableUserTOTP = `-- name: DisableUserTOTP :exec
+UPDATE users
+SET totp_enabled = FALSE, totp_secret_enc = NULL, updated_at = NOW()
+WHERE id = $1
+`
+
+func (q *Queries) DisableUserTOTP(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, disableUserTOTP, id)
+	return err
+}
+
+const enableUserTOTP = `-- name: EnableUserTOTP :exec
+UPDATE users
+SET totp_enabled = TRUE, updated_at = NOW()
+WHERE id = $1 AND totp_secret_enc IS NOT NULL
+`
+
+func (q *Queries) EnableUserTOTP(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, enableUserTOTP, id)
+	return err
+}
+
+const getRefreshTokenWithFamilyByHash = `-- name: GetRefreshTokenWithFamilyByHash :one
+SELECT
+    rt.id,
+    rt.family_id,
+    rt.user_id,
+    rt.token_hash,
+    rt.parent_token_id,
+    rt.is_consumed,
+    rt.consumed_at,
+    rt.expires_at,
+    rt.created_at,
+    rtf.is_revoked AS family_is_revoked,
+    rtf.revoked_at AS family_revoked_at
+FROM refresh_tokens rt
+JOIN refresh_token_families rtf ON rt.family_id = rtf.id
+WHERE rt.token_hash = $1
+LIMIT 1
+`
+
+type GetRefreshTokenWithFamilyByHashRow struct {
+	ID              pgtype.UUID        `json:"id"`
+	FamilyID        pgtype.UUID        `json:"family_id"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	TokenHash       string             `json:"token_hash"`
+	ParentTokenID   pgtype.UUID        `json:"parent_token_id"`
+	IsConsumed      bool               `json:"is_consumed"`
+	ConsumedAt      pgtype.Timestamptz `json:"consumed_at"`
+	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	FamilyIsRevoked bool               `json:"family_is_revoked"`
+	FamilyRevokedAt pgtype.Timestamptz `json:"family_revoked_at"`
+}
+
+func (q *Queries) GetRefreshTokenWithFamilyByHash(ctx context.Context, tokenHash string) (GetRefreshTokenWithFamilyByHashRow, error) {
+	row := q.db.QueryRow(ctx, getRefreshTokenWithFamilyByHash, tokenHash)
+	var i GetRefreshTokenWithFamilyByHashRow
+	err := row.Scan(
+		&i.ID,
+		&i.FamilyID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.ParentTokenID,
+		&i.IsConsumed,
+		&i.ConsumedAt,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.FamilyIsRevoked,
+		&i.FamilyRevokedAt,
 	)
 	return i, err
 }
@@ -92,6 +493,134 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const getUserIdentityByProviderUID = `-- name: GetUserIdentityByProviderUID :one
+SELECT id, user_id, provider, provider_user_id, provider_email, created_at, updated_at FROM user_identities
+WHERE provider = $1 AND provider_user_id = $2
+LIMIT 1
+`
+
+type GetUserIdentityByProviderUIDParams struct {
+	Provider       string `json:"provider"`
+	ProviderUserID string `json:"provider_user_id"`
+}
+
+func (q *Queries) GetUserIdentityByProviderUID(ctx context.Context, arg GetUserIdentityByProviderUIDParams) (UserIdentity, error) {
+	row := q.db.QueryRow(ctx, getUserIdentityByProviderUID, arg.Provider, arg.ProviderUserID)
+	var i UserIdentity
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Provider,
+		&i.ProviderUserID,
+		&i.ProviderEmail,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const invalidateUserVerificationTokens = `-- name: InvalidateUserVerificationTokens :exec
+UPDATE auth_verification_tokens
+SET consumed_at = NOW()
+WHERE user_id = $1
+  AND token_type = $2
+  AND consumed_at IS NULL
+`
+
+type InvalidateUserVerificationTokensParams struct {
+	UserID    pgtype.UUID `json:"user_id"`
+	TokenType string      `json:"token_type"`
+}
+
+func (q *Queries) InvalidateUserVerificationTokens(ctx context.Context, arg InvalidateUserVerificationTokensParams) error {
+	_, err := q.db.Exec(ctx, invalidateUserVerificationTokens, arg.UserID, arg.TokenType)
+	return err
+}
+
+const listUserIdentitiesByUserID = `-- name: ListUserIdentitiesByUserID :many
+SELECT id, user_id, provider, provider_user_id, provider_email, created_at, updated_at
+FROM user_identities
+WHERE user_id = $1
+ORDER BY created_at ASC
+`
+
+func (q *Queries) ListUserIdentitiesByUserID(ctx context.Context, userID pgtype.UUID) ([]UserIdentity, error) {
+	rows, err := q.db.Query(ctx, listUserIdentitiesByUserID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UserIdentity
+	for rows.Next() {
+		var i UserIdentity
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Provider,
+			&i.ProviderUserID,
+			&i.ProviderEmail,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markUserEmailVerified = `-- name: MarkUserEmailVerified :exec
+UPDATE users
+SET is_email_verified = TRUE, updated_at = NOW()
+WHERE id = $1 AND is_email_verified = FALSE
+`
+
+func (q *Queries) MarkUserEmailVerified(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, markUserEmailVerified, id)
+	return err
+}
+
+const revokeAllUserTokenFamilies = `-- name: RevokeAllUserTokenFamilies :exec
+UPDATE refresh_token_families
+SET is_revoked = TRUE, revoked_at = NOW(), updated_at = NOW()
+WHERE user_id = $1 AND is_revoked = FALSE
+`
+
+func (q *Queries) RevokeAllUserTokenFamilies(ctx context.Context, userID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, revokeAllUserTokenFamilies, userID)
+	return err
+}
+
+const revokeRefreshTokenFamily = `-- name: RevokeRefreshTokenFamily :exec
+UPDATE refresh_token_families
+SET is_revoked = TRUE, revoked_at = NOW(), updated_at = NOW()
+WHERE id = $1 AND is_revoked = FALSE
+`
+
+func (q *Queries) RevokeRefreshTokenFamily(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, revokeRefreshTokenFamily, id)
+	return err
+}
+
+const setUserPendingTOTPSecret = `-- name: SetUserPendingTOTPSecret :exec
+UPDATE users
+SET totp_secret_enc = $2, totp_enabled = FALSE, updated_at = NOW()
+WHERE id = $1
+`
+
+type SetUserPendingTOTPSecretParams struct {
+	ID            pgtype.UUID `json:"id"`
+	TotpSecretEnc []byte      `json:"totp_secret_enc"`
+}
+
+func (q *Queries) SetUserPendingTOTPSecret(ctx context.Context, arg SetUserPendingTOTPSecretParams) error {
+	_, err := q.db.Exec(ctx, setUserPendingTOTPSecret, arg.ID, arg.TotpSecretEnc)
+	return err
 }
 
 const updateUserPassword = `-- name: UpdateUserPassword :exec
