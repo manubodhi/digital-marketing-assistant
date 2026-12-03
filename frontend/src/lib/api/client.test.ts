@@ -230,4 +230,31 @@ describe('APIClient', () => {
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(fetchMock.mock.calls.some(([url]) => url === `${baseUrl}/auth/refresh`)).toBe(false);
 	});
+
+	it('should omit Content-Type header when uploading Brand Kit logo via FormData', async () => {
+		client.setToken('active-token');
+		const wsId = 'ws-brand-1';
+		const uploadedUrl = 'http://localhost:8080/uploads/workspaces/ws-brand-1/brand-kit/logo.png';
+
+		const fetchMock = vi
+			.fn<typeof fetch>()
+			.mockResolvedValueOnce(jsonResponse({ success: true, data: { logoUrl: uploadedUrl } }, 200));
+		vi.stubGlobal('fetch', fetchMock);
+
+		const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'logo.png', {
+			type: 'image/png'
+		});
+
+		const res = await client.uploadBrandKitLogo(wsId, file);
+
+		expect(res).toEqual({ logoUrl: uploadedUrl });
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(fetchMock.mock.calls[0][0]).toBe(`${baseUrl}/workspaces/${wsId}/brand-kit/logo`);
+		const init = fetchMock.mock.calls[0][1];
+		const headers = init?.headers as Record<string, string>;
+		expect(headers['Content-Type']).toBeUndefined();
+		expect(headers['X-Workspace-ID']).toBe(wsId);
+		expect(headers['Authorization']).toBe('Bearer active-token');
+		expect(init?.body).toBeInstanceOf(FormData);
+	});
 });

@@ -1182,7 +1182,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{id}/brand-kit": {
+    "/workspaces/{workspaceId}/brand-kit": {
         parameters: {
             query?: never;
             header?: never;
@@ -1195,13 +1195,13 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    id: string;
+                    workspaceId: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Brand kit retrieved */
+                /** @description Brand kit retrieved (or default template if unconfigured) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1210,6 +1210,9 @@ export interface paths {
                         "application/json": components["schemas"]["BrandKitResponse"];
                     };
                 };
+                400: components["responses"]["ErrorResponse"];
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
             };
         };
         /** Upsert brand kit for a workspace */
@@ -1218,7 +1221,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    id: string;
+                    workspaceId: string;
                 };
                 cookie?: never;
             };
@@ -1237,9 +1240,61 @@ export interface paths {
                         "application/json": components["schemas"]["BrandKitResponse"];
                     };
                 };
+                400: components["responses"]["ErrorResponse"];
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/brand-kit/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload a brand kit logo image (PNG, JPEG, or WebP) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        logo: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Brand logo uploaded cleanly */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BrandKitLogoResponse"];
+                    };
+                };
+                400: components["responses"]["ErrorResponse"];
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+                503: components["responses"]["ErrorResponse"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -1413,42 +1468,44 @@ export interface components {
             data?: components["schemas"]["WorkspaceSummary"];
         };
         BrandKitResponse: {
-            success?: boolean;
-            data?: components["schemas"]["BrandKitDTO"];
+            success: boolean;
+            data: components["schemas"]["BrandKitDTO"];
+        };
+        BrandKitLogoResponse: {
+            success: boolean;
+            data: components["schemas"]["BrandKitLogoData"];
+        };
+        BrandKitLogoData: {
+            logoUrl: string;
+        };
+        BrandKitColors: {
+            primary: string;
+            secondary: string;
+            accent: string;
+        };
+        BrandKitFonts: {
+            heading: string;
+            body: string;
         };
         UpsertBrandKitRequest: {
             brandName: string;
             industry?: string;
-            colors?: {
-                primary?: string;
-                secondary?: string;
-                accent?: string;
-            };
+            colors?: components["schemas"]["BrandKitColors"];
             logoUrl?: string;
             brandVoice?: string;
-            fonts?: {
-                heading?: string;
-                body?: string;
-            };
+            fonts?: components["schemas"]["BrandKitFonts"];
         };
         BrandKitDTO: {
-            /** Format: uuid */
             id?: string;
             /** Format: uuid */
-            workspaceId?: string;
-            brandName?: string;
-            industry?: string;
-            colors?: {
-                primary?: string;
-                secondary?: string;
-                accent?: string;
-            };
+            workspaceId: string;
+            isConfigured: boolean;
+            brandName: string;
+            industry: string;
+            colors: components["schemas"]["BrandKitColors"];
             logoUrl?: string;
-            brandVoice?: string;
-            fonts?: {
-                heading?: string;
-                body?: string;
-            };
+            brandVoice: string;
+            fonts: components["schemas"]["BrandKitFonts"];
             /** Format: date-time */
             updatedAt?: string;
         };

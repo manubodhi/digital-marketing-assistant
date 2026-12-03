@@ -714,13 +714,13 @@ paths:
         "404":
           $ref: "#/components/responses/ErrorResponse"
 
-  /workspaces/{id}/brand-kit:
+  /workspaces/{workspaceId}/brand-kit:
     get:
       summary: Get brand kit for a workspace
       security:
         - BearerAuth: []
       parameters:
-        - name: id
+        - name: workspaceId
           in: path
           required: true
           schema:
@@ -728,17 +728,23 @@ paths:
             format: uuid
       responses:
         "200":
-          description: Brand kit retrieved
+          description: Brand kit retrieved (or default template if unconfigured)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/BrandKitResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
     put:
       summary: Upsert brand kit for a workspace
       security:
         - BearerAuth: []
       parameters:
-        - name: id
+        - name: workspaceId
           in: path
           required: true
           schema:
@@ -757,6 +763,52 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BrandKitResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/brand-kit/logo:
+    post:
+      summary: Upload a brand kit logo image (PNG, JPEG, or WebP)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - logo
+              properties:
+                logo:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Brand logo uploaded cleanly
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrandKitLogoResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ErrorResponse"
 
 components:
   securitySchemes:
@@ -1200,11 +1252,58 @@ components:
 
     BrandKitResponse:
       type: object
+      required:
+        - success
+        - data
       properties:
         success:
           type: boolean
         data:
           $ref: "#/components/schemas/BrandKitDTO"
+
+    BrandKitLogoResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/BrandKitLogoData"
+
+    BrandKitLogoData:
+      type: object
+      required:
+        - logoUrl
+      properties:
+        logoUrl:
+          type: string
+
+    BrandKitColors:
+      type: object
+      required:
+        - primary
+        - secondary
+        - accent
+      properties:
+        primary:
+          type: string
+        secondary:
+          type: string
+        accent:
+          type: string
+
+    BrandKitFonts:
+      type: object
+      required:
+        - heading
+        - body
+      properties:
+        heading:
+          type: string
+        body:
+          type: string
 
     UpsertBrandKitRequest:
       type: object
@@ -1216,59 +1315,44 @@ components:
         industry:
           type: string
         colors:
-          type: object
-          properties:
-            primary:
-              type: string
-            secondary:
-              type: string
-            accent:
-              type: string
+          $ref: "#/components/schemas/BrandKitColors"
         logoUrl:
           type: string
         brandVoice:
           type: string
         fonts:
-          type: object
-          properties:
-            heading:
-              type: string
-            body:
-              type: string
+          $ref: "#/components/schemas/BrandKitFonts"
 
     BrandKitDTO:
       type: object
+      required:
+        - workspaceId
+        - isConfigured
+        - brandName
+        - industry
+        - colors
+        - brandVoice
+        - fonts
       properties:
         id:
           type: string
-          format: uuid
         workspaceId:
           type: string
           format: uuid
+        isConfigured:
+          type: boolean
         brandName:
           type: string
         industry:
           type: string
         colors:
-          type: object
-          properties:
-            primary:
-              type: string
-            secondary:
-              type: string
-            accent:
-              type: string
+          $ref: "#/components/schemas/BrandKitColors"
         logoUrl:
           type: string
         brandVoice:
           type: string
         fonts:
-          type: object
-          properties:
-            heading:
-              type: string
-            body:
-              type: string
+          $ref: "#/components/schemas/BrandKitFonts"
         updatedAt:
           type: string
           format: date-time
