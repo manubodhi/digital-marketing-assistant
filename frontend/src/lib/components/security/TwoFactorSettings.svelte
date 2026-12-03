@@ -221,7 +221,10 @@
 							</div>
 						</div>
 
-						<form onsubmit={handleEnableSubmit} class="flex flex-col sm:flex-row gap-3 items-end">
+						<form
+							onsubmit={handleEnableSubmit}
+							class="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end"
+						>
 							<Input
 								id="totp-enable-code"
 								type="text"
@@ -273,7 +276,7 @@
 					{#if showRegenForm}
 						<form
 							onsubmit={handleRegenSubmit}
-							class="p-4 rounded-lg border border-border bg-muted/40 flex flex-col sm:flex-row gap-3 items-end"
+							class="p-4 rounded-lg border border-border bg-muted/40 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end"
 						>
 							<Input
 								id="totp-regen-code"

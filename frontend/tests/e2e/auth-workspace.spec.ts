@@ -1022,8 +1022,32 @@ test.describe('Milestone 3A & 3B Core Auth, Refresh & Recovery', () => {
 		await expect(page.getByAltText('Authenticator QR code')).toBeVisible();
 		await expect(page.getByText('JBSWY3DPEHPK3PXP')).toBeVisible();
 
-		await page.getByLabel(/Verification Code/i).fill('123456');
-		await page.getByRole('button', { name: /Verify & Activate/i }).click();
+		const codeInput = page.getByLabel(/Verification Code/i);
+		const verifyBtn = page.getByRole('button', { name: /Verify & Activate/i });
+		const [inputRect, btnRect] = await Promise.all([
+			codeInput.boundingBox(),
+			verifyBtn.boundingBox()
+		]);
+		expect(inputRect).not.toBeNull();
+		expect(btnRect).not.toBeNull();
+		// Must stay single-line and align flush with the input box height
+		expect(Math.abs((btnRect!.height ?? 0) - (inputRect!.height ?? 0))).toBeLessThanOrEqual(2);
+		expect(
+			Math.abs((btnRect!.y + btnRect!.height) - (inputRect!.y + inputRect!.height))
+		).toBeLessThanOrEqual(2);
+		const btnLineInfo = await verifyBtn.evaluate((el) => {
+			const span = el.querySelector('span');
+			const style = getComputedStyle(el);
+			return {
+				bg: style.backgroundColor,
+				spanHeight: span?.getBoundingClientRect().height ?? 0
+			};
+		});
+		expect(btnLineInfo.bg).not.toBe('rgba(0, 0, 0, 0)');
+		expect(btnLineInfo.spanHeight).toBeLessThanOrEqual(24);
+
+		await codeInput.fill('123456');
+		await verifyBtn.click();
 		await expect(page.getByText('Two-factor authentication is now enabled.').first()).toBeVisible();
 		await expect(page.getByText('ABCD-1111')).toBeVisible();
 		await page.getByRole('button', { name: /^Done$/i }).click();
