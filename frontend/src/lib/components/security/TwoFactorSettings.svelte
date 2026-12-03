@@ -10,6 +10,7 @@
 		status: TwoFactorStatusData | null;
 		setup: TwoFactorSetupData | null;
 		backupCodes: string[] | null;
+		hasPassword?: boolean;
 		isLoading?: boolean;
 		onSetup: () => Promise<boolean>;
 		onEnable: (code: string) => Promise<boolean>;
@@ -22,6 +23,7 @@
 		status,
 		setup,
 		backupCodes,
+		hasPassword = true,
 		isLoading = false,
 		onSetup,
 		onEnable,
@@ -294,18 +296,28 @@
 							class="p-4 rounded-lg border border-destructive/30 bg-destructive/5 space-y-3"
 						>
 							<p class="text-xs font-medium text-foreground">
-								Confirm your password and an authenticator or backup code to turn off two-factor protection.
+								{#if hasPassword}
+									Confirm your password and an authenticator or backup code to turn off two-factor protection.
+								{:else}
+									Confirm with an authenticator or backup code to turn off two-factor protection.
+								{/if}
 							</p>
-							<div class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
-								<Input
-									id="totp-disable-password"
-									type="password"
-									label="Current Password"
-									placeholder="••••••••"
-									bind:value={disablePassword}
-									required
-									disabled={isLoading}
-								/>
+							<div
+								class="grid grid-cols-1 {hasPassword
+									? 'sm:grid-cols-[1fr_1fr_auto]'
+									: 'sm:grid-cols-[1fr_auto]'} gap-3 items-end"
+							>
+								{#if hasPassword}
+									<Input
+										id="totp-disable-password"
+										type="password"
+										label="Current Password"
+										placeholder="••••••••"
+										bind:value={disablePassword}
+										required
+										disabled={isLoading}
+									/>
+								{/if}
 								<Input
 									id="totp-disable-code"
 									type="text"

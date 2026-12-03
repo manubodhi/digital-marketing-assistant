@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import LoginForm from '$lib/components/auth/LoginForm.svelte';
+	import OAuthButtons from '$lib/components/auth/OAuthButtons.svelte';
 	import Skeleton from '$lib/components/ui/Skeleton.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
@@ -116,6 +117,9 @@
 		{:else}
 			<div class="p-6 rounded-2xl border border-border bg-card shadow-xs">
 				<LoginForm onSuccess={handleSuccess} />
+				{#if !authStore.hasPendingMfaChallenge}
+					<OAuthButtons redirectTo={safeRedirect} />
+				{/if}
 			</div>
 
 			<p class="text-center text-xs text-muted-foreground">

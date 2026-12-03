@@ -1,9 +1,13 @@
 import {
 	apiClient,
 	type AuthData,
+	type OAuthCallbackData,
+	type OAuthProviderDescriptor,
+	type OAuthStartData,
 	type TwoFactorSetupData,
 	type TwoFactorStatusData,
-	type UserDTO
+	type UserDTO,
+	type UserIdentitiesData
 } from '$lib/api/client';
 import { workspaceStore } from './workspace.svelte';
 
@@ -28,6 +32,9 @@ export class AuthStore {
 	twoFactorSetup = $state<TwoFactorSetupData | null>(null);
 	backupCodes = $state<string[] | null>(null);
 	isTwoFactorLoading = $state<boolean>(false);
+	oauthProviders = $state<OAuthProviderDescriptor[]>([]);
+	identitiesState = $state<UserIdentitiesData | null>(null);
+	isOAuthLoading = $state<boolean>(false);
 
 	isAuthenticated = $derived<boolean>(this.user !== null && this.accessToken !== null);
 	hasPendingMfaChallenge = $derived<boolean>(this.mfaChallengeToken !== null);
@@ -274,6 +281,96 @@ export class AuthStore {
 		this.backupCodes = null;
 	}
 
+	async loadOAuthProviders(): Promise<void> {
+		try {
+			this.oauthProviders = await apiClient.listOAuthProviders();
+		} catch {
+			// Leave empty if backend does not advertise any OAuth providers
+		}
+	}
+
+	async startOAuth(
+		provider: 'google' | 'facebook',
+		intent: 'login' | 'link' = 'login',
+		redirect?: string
+	): Promise<OAuthStartData | null> {
+		this.isOAuthLoading = true;
+		this.errorMessage = null;
+		this.successMessage = null;
+
+		try {
+			return await apiClient.startOAuth(provider, intent, redirect);
+		} catch (err) {
+			this.errorMessage = (err as Error).message;
+			return null;
+		} finally {
+			this.isOAuthLoading = false;
+		}
+	}
+
+	async completeOAuthCallback(
+		provider: string,
+		code: string,
+		state: string
+	): Promise<OAuthCallbackData | null> {
+		this.isOAuthLoading = true;
+		this.errorMessage = null;
+		this.successMessage = null;
+
+		try {
+			const res = await apiClient.completeOAuthCallback(provider, code, state);
+			if (res.intent === 'link') {
+				this.successMessage = `Connected ${res.linkedProvider ?? provider} account.`;
+				await this.loadIdentities();
+				return res;
+			}
+			if (res.mfaRequired && res.challengeToken) {
+				this.mfaChallengeToken = res.challengeToken;
+				return res;
+			}
+			if (res.accessToken && res.user) {
+				this.setSession(res.accessToken, res.user, true);
+				return res;
+			}
+			throw new Error('Unexpected OAuth callback response');
+		} catch (err) {
+			this.errorMessage = (err as Error).message;
+			return null;
+		} finally {
+			this.isOAuthLoading = false;
+		}
+	}
+
+	async loadIdentities(): Promise<void> {
+		this.isOAuthLoading = true;
+
+		try {
+			this.identitiesState = await apiClient.listIdentities();
+		} catch (err) {
+			this.errorMessage = (err as Error).message;
+		} finally {
+			this.isOAuthLoading = false;
+		}
+	}
+
+	async unlinkIdentity(provider: 'google' | 'facebook'): Promise<boolean> {
+		this.isOAuthLoading = true;
+		this.errorMessage = null;
+		this.successMessage = null;
+
+		try {
+			const res = await apiClient.unlinkIdentity(provider);
+			this.successMessage = res.message;
+			await this.loadIdentities();
+			return true;
+		} catch (err) {
+			this.errorMessage = (err as Error).message;
+			return false;
+		} finally {
+			this.isOAuthLoading = false;
+		}
+	}
+
 	async forgotPassword(email: string): Promise<boolean> {
 		this.isLoading = true;
 		this.errorMessage = null;
@@ -376,6 +473,7 @@ export class AuthStore {
 		this.twoFactorStatus = null;
 		this.twoFactorSetup = null;
 		this.backupCodes = null;
+		this.identitiesState = null;
 		apiClient.setToken(null);
 		if (broadcast) {
 			this.broadcastMessage({ type: 'SESSION_LOGOUT' });

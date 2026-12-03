@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import RegisterForm from '$lib/components/auth/RegisterForm.svelte';
+	import OAuthButtons from '$lib/components/auth/OAuthButtons.svelte';
 	import Skeleton from '$lib/components/ui/Skeleton.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
@@ -122,6 +123,7 @@
 		{:else}
 			<div class="p-6 rounded-2xl border border-border bg-card shadow-xs">
 				<RegisterForm onSuccess={handleSuccess} />
+				<OAuthButtons redirectTo={safeRedirect} />
 			</div>
 
 			<p class="text-center text-xs text-muted-foreground">

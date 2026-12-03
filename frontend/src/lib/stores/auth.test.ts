@@ -388,4 +388,84 @@ describe('AuthStore (Svelte 5 Runes)', () => {
 		expect(store.twoFactorStatus?.enabled).toBe(false);
 		expect(store.backupCodes).toBeNull();
 	});
+
+	it('should discover OAuth providers, complete login/MFA callbacks, and manage linked identities', async () => {
+		secondStore = new AuthStore();
+
+		vi.spyOn(apiClient, 'listOAuthProviders').mockResolvedValueOnce([
+			{ provider: 'google', displayName: 'Google', mode: 'mock' },
+			{ provider: 'facebook', displayName: 'Facebook', mode: 'mock' }
+		]);
+		await store.loadOAuthProviders();
+		expect(store.oauthProviders).toHaveLength(2);
+
+		vi.spyOn(apiClient, 'startOAuth').mockResolvedValueOnce({
+			authUrl: 'http://localhost:5173/oauth/callback/google?code=mock_google_demo&state=s1',
+			provider: 'google',
+			mode: 'mock'
+		});
+		const start = await store.startOAuth('google', 'login', '/overview');
+		expect(start?.provider).toBe('google');
+
+		vi.spyOn(apiClient, 'completeOAuthCallback').mockResolvedValueOnce({
+			intent: 'login',
+			accessToken: 'oauth-jwt-1',
+			safeRedirect: '/overview',
+			user: {
+				id: 'u-oauth',
+				email: 'oauth@acme.com',
+				fullName: 'OAuth User',
+				isEmailVerified: true,
+				totpEnabled: false
+			}
+		});
+		const cb = await store.completeOAuthCallback('google', 'mock_google_demo', 's1');
+		expect(cb?.safeRedirect).toBe('/overview');
+		expect(store.isAuthenticated).toBe(true);
+		expect(secondStore.isAuthenticated).toBe(true);
+
+		// Linking & unlinking identity updates identitiesState
+		vi.spyOn(apiClient, 'completeOAuthCallback').mockResolvedValueOnce({
+			intent: 'link',
+			linkedProvider: 'facebook',
+			safeRedirect: '/ws/security'
+		});
+		vi.spyOn(apiClient, 'listIdentities').mockResolvedValueOnce({
+			hasPassword: false,
+			identities: [
+				{
+					id: 'id-1',
+					provider: 'google',
+					providerEmail: 'oauth@acme.com',
+					createdAt: '2026-12-03T10:00:00Z'
+				},
+				{
+					id: 'id-2',
+					provider: 'facebook',
+					providerEmail: 'fb@acme.com',
+					createdAt: '2026-12-03T10:01:00Z'
+				}
+			]
+		});
+		const linkRes = await store.completeOAuthCallback('facebook', 'mock_facebook_demo', 's2');
+		expect(linkRes?.linkedProvider).toBe('facebook');
+		expect(store.identitiesState?.identities).toHaveLength(2);
+
+		vi.spyOn(apiClient, 'unlinkIdentity').mockResolvedValueOnce({
+			message: 'Connected account unlinked'
+		});
+		vi.spyOn(apiClient, 'listIdentities').mockResolvedValueOnce({
+			hasPassword: false,
+			identities: [
+				{
+					id: 'id-2',
+					provider: 'facebook',
+					providerEmail: 'fb@acme.com',
+					createdAt: '2026-12-03T10:01:00Z'
+				}
+			]
+		});
+		expect(await store.unlinkIdentity('google')).toBe(true);
+		expect(store.identitiesState?.identities).toHaveLength(1);
+	});
 });

@@ -23,3 +23,15 @@ export function getSafeRedirect(rawRedirect: string | null | undefined, origin: 
 		return null;
 	}
 }
+
+/**
+ * Validates that an OAuth authorization redirect URL uses HTTPS (or localhost in dev/test).
+ */
+export function isSafeOAuthAuthorizeURL(rawUrl: string | null | undefined): boolean {
+	if (!rawUrl) return false;
+	return (
+		rawUrl.startsWith('https://') ||
+		rawUrl.startsWith('http://localhost:') ||
+		rawUrl.startsWith('http://127.0.0.1:')
+	);
+}

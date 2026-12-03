@@ -609,6 +609,214 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/oauth/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List enabled plug-and-play OAuth providers */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Configured OAuth providers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            success: boolean;
+                            data: components["schemas"]["OAuthProviderDescriptor"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/oauth/{provider}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Initialize OAuth 2.0 + PKCE login or account linking flow */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    provider: "google" | "facebook";
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["OAuthStartRequest"];
+                };
+            };
+            responses: {
+                /** @description OAuth authorization URL and state cookie issued */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OAuthStartResponse"];
+                    };
+                };
+                400: components["responses"]["ErrorResponse"];
+                401: components["responses"]["ErrorResponse"];
+                503: components["responses"]["ErrorResponse"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/oauth/{provider}/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete OAuth 2.0 callback using authorization code and PKCE state cookie */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    provider: "google" | "facebook";
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["OAuthCallbackRequest"];
+                };
+            };
+            responses: {
+                /** @description OAuth login or account link completed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OAuthCallbackResponse"];
+                    };
+                };
+                400: components["responses"]["ErrorResponse"];
+                401: components["responses"]["ErrorResponse"];
+                409: components["responses"]["ErrorResponse"];
+                503: components["responses"]["ErrorResponse"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List connected OAuth identities for the authenticated user */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Connected OAuth identities */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserIdentitiesResponse"];
+                    };
+                };
+                401: components["responses"]["ErrorResponse"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/identities/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Unlink a connected OAuth identity from the authenticated user */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    provider: "google" | "facebook";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Identity unlinked */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageResponse"];
+                    };
+                };
+                400: components["responses"]["ErrorResponse"];
+                401: components["responses"]["ErrorResponse"];
+                404: components["responses"]["ErrorResponse"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces": {
         parameters: {
             query?: never;
@@ -1096,7 +1304,7 @@ export interface components {
             code: string;
         };
         TwoFactorDisableRequest: {
-            password: string;
+            password?: string;
             code: string;
         };
         TwoFactorStatusResponse: {
@@ -1122,6 +1330,61 @@ export interface components {
         TwoFactorBackupCodesData: {
             enabled: boolean;
             backupCodes: string[];
+        };
+        OAuthProviderDescriptor: {
+            provider: string;
+            displayName: string;
+            /** @enum {string} */
+            mode: "mock" | "live" | "disabled";
+        };
+        OAuthStartRequest: {
+            /** @enum {string} */
+            intent?: "login" | "link";
+            redirect?: string;
+        };
+        OAuthStartResponse: {
+            success: boolean;
+            data: components["schemas"]["OAuthStartData"];
+        };
+        OAuthStartData: {
+            authUrl: string;
+            provider: string;
+            mode: string;
+        };
+        OAuthCallbackRequest: {
+            code: string;
+            state: string;
+        };
+        OAuthCallbackResponse: {
+            success: boolean;
+            data: components["schemas"]["OAuthCallbackData"];
+        };
+        OAuthCallbackData: {
+            /** @enum {string} */
+            intent: "login" | "link";
+            linkedProvider?: string;
+            safeRedirect?: string;
+            mfaRequired?: boolean;
+            challengeToken?: string;
+            accessToken?: string;
+            user?: components["schemas"]["UserDTO"];
+        };
+        UserIdentityDTO: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            provider: "google" | "facebook";
+            providerEmail: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        UserIdentitiesResponse: {
+            success: boolean;
+            data: components["schemas"]["UserIdentitiesData"];
+        };
+        UserIdentitiesData: {
+            hasPassword: boolean;
+            identities: components["schemas"]["UserIdentityDTO"][];
         };
         UserDTO: {
             /** Format: uuid */

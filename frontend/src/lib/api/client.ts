@@ -15,6 +15,13 @@ export type TwoFactorBackupCodesData = components['schemas']['TwoFactorBackupCod
 export type TwoFactorLoginRequest = components['schemas']['TwoFactorLoginRequest'];
 export type TwoFactorCodeRequest = components['schemas']['TwoFactorCodeRequest'];
 export type TwoFactorDisableRequest = components['schemas']['TwoFactorDisableRequest'];
+export type OAuthProviderDescriptor = components['schemas']['OAuthProviderDescriptor'];
+export type OAuthStartRequest = components['schemas']['OAuthStartRequest'];
+export type OAuthStartData = components['schemas']['OAuthStartData'];
+export type OAuthCallbackRequest = components['schemas']['OAuthCallbackRequest'];
+export type OAuthCallbackData = components['schemas']['OAuthCallbackData'];
+export type UserIdentityDTO = components['schemas']['UserIdentityDTO'];
+export type UserIdentitiesData = components['schemas']['UserIdentitiesData'];
 export type CreateWorkspaceRequest = components['schemas']['CreateWorkspaceRequest'];
 export type WorkspaceMemberDTO = components['schemas']['WorkspaceMemberDTO'];
 export type WorkspaceInvitationDTO = components['schemas']['WorkspaceInvitationDTO'];
@@ -107,9 +114,16 @@ export class APIClient {
 			endpoint === '/auth/logout' ||
 			endpoint === '/auth/forgot-password' ||
 			endpoint === '/auth/reset-password' ||
-			endpoint === '/auth/verify-email';
+			endpoint === '/auth/verify-email' ||
+			endpoint === '/auth/oauth/providers' ||
+			(endpoint.startsWith('/auth/oauth/') && endpoint.endsWith('/callback'));
 
-		if (res.status === 401 && allowRetry && !isAuthPublicEndpoint) {
+		if (
+			res.status === 401 &&
+			allowRetry &&
+			!isAuthPublicEndpoint &&
+			(tokenAt401 !== null || !endpoint.startsWith('/auth/oauth/'))
+		) {
 			const refreshed = await this.tryRefreshOnce(tokenAt401);
 			if (refreshed) {
 				return this.request<T>(endpoint, options, false);
@@ -237,6 +251,44 @@ export class APIClient {
 		return this.request<TwoFactorBackupCodesData>('/auth/2fa/backup-codes/regenerate', {
 			method: 'POST',
 			body: JSON.stringify(body)
+		});
+	}
+
+	async listOAuthProviders(): Promise<OAuthProviderDescriptor[]> {
+		return this.request<OAuthProviderDescriptor[]>('/auth/oauth/providers');
+	}
+
+	async startOAuth(
+		provider: 'google' | 'facebook',
+		intent: 'login' | 'link' = 'login',
+		redirect?: string
+	): Promise<OAuthStartData> {
+		const body: OAuthStartRequest = redirect ? { intent, redirect } : { intent };
+		return this.request<OAuthStartData>(`/auth/oauth/${provider}/start`, {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async completeOAuthCallback(
+		provider: string,
+		code: string,
+		state: string
+	): Promise<OAuthCallbackData> {
+		const body: OAuthCallbackRequest = { code, state };
+		return this.request<OAuthCallbackData>(`/auth/oauth/${provider}/callback`, {
+			method: 'POST',
+			body: JSON.stringify(body)
+		});
+	}
+
+	async listIdentities(): Promise<UserIdentitiesData> {
+		return this.request<UserIdentitiesData>('/auth/identities');
+	}
+
+	async unlinkIdentity(provider: 'google' | 'facebook'): Promise<MessageData> {
+		return this.request<MessageData>(`/auth/identities/${provider}`, {
+			method: 'DELETE'
 		});
 	}
 

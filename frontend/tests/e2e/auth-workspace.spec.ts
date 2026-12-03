@@ -53,6 +53,15 @@ async function setupMockAPI(context: BrowserContext): Promise<MockAPIController>
 	let refreshCallCount = 0;
 	let reuseDetected = false;
 
+	const linkedIdentities: Array<{
+		id: string;
+		provider: 'google' | 'facebook';
+		providerEmail: string;
+		createdAt: string;
+	}> = [];
+	let oauthPendingRedirect = '';
+	let oauthPendingIntent: 'login' | 'link' = 'login';
+
 	const membersByWorkspace = new Map<
 		string,
 		Array<{
@@ -346,6 +355,108 @@ async function setupMockAPI(context: BrowserContext): Promise<MockAPIController>
 			});
 		}
 
+		if (url.endsWith('/auth/oauth/providers') && method === 'GET') {
+			return fulfillJson(route, 200, {
+				success: true,
+				data: [
+					{ provider: 'google', displayName: 'Google', mode: 'mock' },
+					{ provider: 'facebook', displayName: 'Facebook', mode: 'mock' }
+				]
+			});
+		}
+
+		const oauthStartMatch = url.match(/\/auth\/oauth\/(google|facebook)\/start$/);
+		if (oauthStartMatch && method === 'POST') {
+			const provider = oauthStartMatch[1] as 'google' | 'facebook';
+			const body = route.request().postDataJSON() ?? {};
+			oauthPendingIntent = body.intent === 'link' ? 'link' : 'login';
+			oauthPendingRedirect = typeof body.redirect === 'string' ? body.redirect : '';
+			return fulfillJson(route, 200, {
+				success: true,
+				data: {
+					provider,
+					mode: 'mock',
+					authUrl: `http://127.0.0.1:4173/oauth/callback/${provider}?code=mock_${provider}_demo&state=mock-state-${provider}`
+				}
+			});
+		}
+
+		const oauthCbMatch = url.match(/\/auth\/oauth\/(google|facebook)\/callback$/);
+		if (oauthCbMatch && method === 'POST') {
+			const provider = oauthCbMatch[1] as 'google' | 'facebook';
+			const body = route.request().postDataJSON() ?? {};
+			if (body.code !== `mock_${provider}_demo` || body.state !== `mock-state-${provider}`) {
+				return fulfillJson(route, 400, {
+					success: false,
+					error: { code: 'INVALID_OAUTH_STATE', message: 'Invalid OAuth verification state' }
+				});
+			}
+
+			if (oauthPendingIntent === 'link') {
+				if (!linkedIdentities.some((id) => id.provider === provider)) {
+					linkedIdentities.push({
+						id: `ident-${provider}`,
+						provider,
+						providerEmail: `${provider}.demo@oauth.local`,
+						createdAt: '2026-12-03T10:00:00Z'
+					});
+				}
+				return fulfillJson(route, 200, {
+					success: true,
+					data: {
+						intent: 'link',
+						linkedProvider: provider,
+						safeRedirect: oauthPendingRedirect
+					}
+				});
+			}
+
+			tokenSeq += 1;
+			accessSeq += 1;
+			currentRefreshToken = `rt-${tokenSeq}`;
+			currentAccessToken = `mock-jwt-${accessSeq}`;
+			currentUser = {
+				id: '00000000-0000-7000-8000-000000000001',
+				email: `${provider}.demo@oauth.local`,
+				fullName: `${provider === 'google' ? 'Google' : 'Facebook'} Demo User`,
+				isEmailVerified: provider === 'google',
+				totpEnabled: false
+			};
+			if (!linkedIdentities.some((id) => id.provider === provider)) {
+				linkedIdentities.push({
+					id: `ident-${provider}`,
+					provider,
+					providerEmail: currentUser.email,
+					createdAt: '2026-12-03T10:00:00Z'
+				});
+			}
+			if (workspaces.length === 0) {
+				workspaces.push({
+					id: '11111111-1111-7111-8111-111111111111',
+					name: "Demo's Workspace",
+					slug: 'demos-workspace',
+					role: 'owner',
+					createdAt: '2026-12-03T10:00:00Z'
+				});
+			}
+			return fulfillJson(
+				route,
+				200,
+				{
+					success: true,
+					data: {
+						intent: 'login',
+						accessToken: currentAccessToken,
+						user: currentUser,
+						safeRedirect: oauthPendingRedirect
+					}
+				},
+				{
+					'Set-Cookie': `refresh_token=${currentRefreshToken}; Path=/; HttpOnly; SameSite=Lax`
+				}
+			);
+		}
+
 		const authHeader = route.request().headers()['authorization'] ?? '';
 		const seqMatch = authHeader.match(/^Bearer mock-jwt-(\d+)$/);
 		const tokenSeqNum = seqMatch ? Number(seqMatch[1]) : 0;
@@ -360,6 +471,29 @@ async function setupMockAPI(context: BrowserContext): Promise<MockAPIController>
 			return fulfillJson(route, 200, {
 				success: true,
 				data: { message: 'Verification email sent' }
+			});
+		}
+
+		if (url.endsWith('/auth/identities') && method === 'GET') {
+			return fulfillJson(route, 200, {
+				success: true,
+				data: {
+					hasPassword: true,
+					identities: linkedIdentities
+				}
+			});
+		}
+
+		const unlinkMatch = url.match(/\/auth\/identities\/(google|facebook)$/);
+		if (unlinkMatch && method === 'DELETE') {
+			const provider = unlinkMatch[1];
+			const idx = linkedIdentities.findIndex((id) => id.provider === provider);
+			if (idx >= 0) {
+				linkedIdentities.splice(idx, 1);
+			}
+			return fulfillJson(route, 200, {
+				success: true,
+				data: { message: 'Connected account unlinked' }
 			});
 		}
 
@@ -924,5 +1058,33 @@ test.describe('Milestone 3A & 3B Core Auth, Refresh & Recovery', () => {
 		await expect(
 			page.getByText('Two-factor authentication has been disabled').first()
 		).toBeVisible();
+	});
+
+	test('OAuth mock login with Google and Security Settings Connect/Unlink flow', async ({
+		page,
+		context
+	}) => {
+		await setupMockAPI(context);
+
+		// 1. Login page displays configured OAuth provider buttons -> Continue with Google
+		await page.goto('/login');
+		await expect(page.getByRole('button', { name: /Continue with Google/i })).toBeVisible();
+		await expect(page.getByRole('button', { name: /Continue with Facebook/i })).toBeVisible();
+
+		await page.getByRole('button', { name: /Continue with Google/i }).click();
+		await expect(page).toHaveURL(/\/11111111-1111-7111-8111-111111111111\/overview$/);
+
+		// 2. Security Settings shows Google connected and allows linking + unlinking Facebook
+		await page.getByRole('link', { name: /^Security$/i }).click();
+		await expect(page).toHaveURL(/\/security$/);
+		await expect(page.getByText('Connected Social Sign-In Accounts')).toBeVisible();
+		await expect(page.getByRole('main').getByText('google.demo@oauth.local')).toBeVisible();
+
+		await page.getByRole('button', { name: /^Connect$/i }).click();
+		await expect(page).toHaveURL(/\/11111111-1111-7111-8111-111111111111\/security$/);
+		await expect(page.getByText('facebook.demo@oauth.local')).toBeVisible();
+
+		await page.getByRole('button', { name: /^Unlink$/i }).last().click();
+		await expect(page.getByText('facebook.demo@oauth.local')).toHaveCount(0);
 	});
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getSafeRedirect } from './redirect';
+import { getSafeRedirect, isSafeOAuthAuthorizeURL } from './redirect';
 
 describe('getSafeRedirect', () => {
 	const origin = 'http://localhost:5173';
@@ -19,5 +19,12 @@ describe('getSafeRedirect', () => {
 		expect(getSafeRedirect('javascript:alert(1)', origin)).toBeNull();
 		expect(getSafeRedirect('', origin)).toBeNull();
 		expect(getSafeRedirect(null, origin)).toBeNull();
+	});
+
+	it('validates external OAuth authorize URLs safely', () => {
+		expect(isSafeOAuthAuthorizeURL('https://accounts.google.com/o/oauth2/v2/auth')).toBe(true);
+		expect(isSafeOAuthAuthorizeURL('http://127.0.0.1:4173/oauth/callback/google')).toBe(true);
+		expect(isSafeOAuthAuthorizeURL('javascript:alert(1)')).toBe(false);
+		expect(isSafeOAuthAuthorizeURL('http://evil.com/phish')).toBe(false);
 	});
 });
