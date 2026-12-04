@@ -1460,6 +1460,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/ai-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Workspace AI Provider & BYOK Key Status */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current workspace AI configuration (never exposes raw API key) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceAIConfigResponse"];
+                    };
+                };
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+            };
+        };
+        /** Save Encrypted BYOK AI Provider Key (Owner/Admin) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpsertWorkspaceAIConfigRequest"];
+                };
+            };
+            responses: {
+                /** @description Saved encrypted BYOK AI configuration */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceAIConfigResponse"];
+                    };
+                };
+                400: components["responses"]["ErrorResponse"];
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+            };
+        };
+        post?: never;
+        /** Remove BYOK AI Key and Revert to Platform Defaults (Owner/Admin) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["schemas"]["MessageResponse"];
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1751,6 +1836,30 @@ export interface components {
         CreativeListResponse: {
             success?: boolean;
             data?: components["schemas"]["CreativeDTO"][];
+        };
+        WorkspaceAIConfigDTO: {
+            /** Format: uuid */
+            workspaceId: string;
+            /** @enum {string} */
+            mode: "byok" | "platform" | "disabled";
+            provider: string;
+            hasApiKey: boolean;
+            maskedKeyHint?: string;
+            copyModel?: string;
+            imageModel?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        UpsertWorkspaceAIConfigRequest: {
+            /** @enum {string} */
+            provider: "gemini" | "ideogram";
+            apiKey: string;
+            copyModel?: string;
+            imageModel?: string;
+        };
+        WorkspaceAIConfigResponse: {
+            success?: boolean;
+            data?: components["schemas"]["WorkspaceAIConfigDTO"];
         };
     };
     responses: {

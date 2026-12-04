@@ -5,7 +5,11 @@
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { brandKitStore } from '$lib/stores/brand-kit.svelte';
 	import { creativesStore } from '$lib/stores/creatives.svelte';
-	import type { GenerateCreativeRequest } from '$lib/api/client';
+	import type {
+		GenerateCreativeRequest,
+		UpsertWorkspaceAIConfigRequest
+	} from '$lib/api/client';
+	import AIConfigPanel from '$lib/components/creatives/AIConfigPanel.svelte';
 	import CreativeComposer from '$lib/components/creatives/CreativeComposer.svelte';
 	import CreativePreview from '$lib/components/creatives/CreativePreview.svelte';
 	import CreativeLibraryGrid from '$lib/components/creatives/CreativeLibraryGrid.svelte';
@@ -29,6 +33,7 @@
 		creativesStore.clearMessages();
 		void Promise.all([
 			brandKitStore.loadBrandKit(targetWsId),
+			creativesStore.loadAIConfig(targetWsId),
 			creativesStore.loadCreatives(targetWsId)
 		]);
 	});
@@ -45,6 +50,17 @@
 	async function handleDelete(creativeId: string): Promise<void> {
 		if (!workspaceId || !canDelete) return;
 		await creativesStore.deleteCreative(workspaceId, creativeId);
+	}
+
+	async function handleSaveAIConfig(payload: UpsertWorkspaceAIConfigRequest): Promise<boolean> {
+		if (!workspaceId || !canDelete) return false;
+		const saved = await creativesStore.saveAIConfig(workspaceId, payload);
+		return saved !== null;
+	}
+
+	async function handleRemoveAIConfig(): Promise<boolean> {
+		if (!workspaceId || !canDelete) return false;
+		return creativesStore.removeAIConfig(workspaceId);
 	}
 </script>
 
@@ -75,6 +91,14 @@
 			<span>{creativesStore.successMessage}</span>
 		</div>
 	{/if}
+
+	<AIConfigPanel
+		config={creativesStore.aiConfig}
+		canEdit={canDelete}
+		isSaving={creativesStore.isSavingAIConfig}
+		onSave={handleSaveAIConfig}
+		onRemove={handleRemoveAIConfig}
+	/>
 
 	<CreativeComposer
 		{workspaceId}

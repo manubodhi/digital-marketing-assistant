@@ -64,6 +64,20 @@ async function setupCreativesMockAPI(
 	let seq = 0;
 	let reelPollCount = 0;
 	const library: CreativeMockItem[] = [];
+	let aiConfigState: {
+		workspaceId: string;
+		mode: 'byok' | 'platform' | 'disabled';
+		provider: string;
+		hasApiKey: boolean;
+		maskedKeyHint?: string;
+		copyModel?: string;
+		imageModel?: string;
+	} = {
+		workspaceId,
+		mode: 'platform',
+		provider: 'mock',
+		hasApiKey: false
+	};
 
 	await context.route('http://localhost:8080/uploads/**', async (route) => {
 		const url = route.request().url();
@@ -159,6 +173,49 @@ async function setupCreativesMockAPI(
 						fonts: { heading: 'Outfit', body: 'Inter' }
 					}
 				})
+			});
+			return;
+		}
+
+		if (path === `/workspaces/${workspaceId}/ai-config` && req.method() === 'GET') {
+			await route.fulfill({
+				status: 200,
+				headers: { ...headers, 'Content-Type': 'application/json' },
+				body: JSON.stringify({ success: true, data: aiConfigState })
+			});
+			return;
+		}
+
+		if (path === `/workspaces/${workspaceId}/ai-config` && req.method() === 'PUT') {
+			const payload = req.postDataJSON() as { provider: string; apiKey: string; copyModel?: string; imageModel?: string };
+			aiConfigState = {
+				workspaceId,
+				mode: 'byok',
+				provider: payload.provider,
+				hasApiKey: true,
+				maskedKeyHint: `••••${payload.apiKey.slice(-4)}`,
+				copyModel: payload.copyModel,
+				imageModel: payload.imageModel
+			};
+			await route.fulfill({
+				status: 200,
+				headers: { ...headers, 'Content-Type': 'application/json' },
+				body: JSON.stringify({ success: true, data: aiConfigState })
+			});
+			return;
+		}
+
+		if (path === `/workspaces/${workspaceId}/ai-config` && req.method() === 'DELETE') {
+			aiConfigState = {
+				workspaceId,
+				mode: 'platform',
+				provider: 'mock',
+				hasApiKey: false
+			};
+			await route.fulfill({
+				status: 200,
+				headers: { ...headers, 'Content-Type': 'application/json' },
+				body: JSON.stringify({ success: true, data: { message: 'Removed' } })
 			});
 			return;
 		}
@@ -344,6 +401,13 @@ test.describe('Milestone 5: AI Creative Studio (Posters, Copy & Reels)', () => {
 		await expect(page.getByText('No creatives generated yet')).toBeVisible();
 		await expect(page.getByText(/Bold\s+voice/i)).toBeVisible();
 
+		// Configure BYOK API Key (Owner allowed)
+		await expect(page.getByText('Platform Managed (mock)')).toBeVisible();
+		await page.getByRole('button', { name: /Connect Own API Key/i }).click();
+		await page.locator('#byok-api-key-input').fill('AIzaSy-test-key-9999');
+		await page.getByRole('button', { name: 'Save Encrypted Key' }).click();
+		await expect(page.getByText('BYOK: gemini (••••9999)')).toBeVisible();
+
 		// Generate 4:5 Diwali Poster
 		await page.getByRole('button', { name: '4:5' }).click();
 		await page.getByRole('button', { name: 'Generate Poster' }).click();
@@ -386,6 +450,7 @@ test.describe('Milestone 5: AI Creative Studio (Posters, Copy & Reels)', () => {
 		await page.waitForURL(`**/${api.workspaceId}/overview`);
 
 		await page.goto(`/${api.workspaceId}/creatives`);
+		await expect(page.getByRole('button', { name: /Connect Own API Key/i })).toHaveCount(0);
 		await page.getByRole('button', { name: 'Generate Poster' }).click();
 		await expect(page.getByText('Illuminate Diwali with Solaris Tea')).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0);

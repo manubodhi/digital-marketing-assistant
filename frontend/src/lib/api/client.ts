@@ -36,6 +36,8 @@ export type BrandKitLogoData = components['schemas']['BrandKitLogoData'];
 export type CopyVariantDTO = components['schemas']['CopyVariantDTO'];
 export type GenerateCreativeRequest = components['schemas']['GenerateCreativeRequest'];
 export type CreativeDTO = components['schemas']['CreativeDTO'];
+export type WorkspaceAIConfigDTO = components['schemas']['WorkspaceAIConfigDTO'];
+export type UpsertWorkspaceAIConfigRequest = components['schemas']['UpsertWorkspaceAIConfigRequest'];
 export type MessageData = components['schemas']['MessageResponse']['data'];
 
 interface APIEnvelope<T> {
@@ -481,6 +483,45 @@ export class APIClient {
 	async deleteCreative(workspaceId: string, creativeId: string): Promise<MessageData> {
 		return this.request<MessageData>(
 			`/workspaces/${encodeURIComponent(workspaceId)}/creatives/${encodeURIComponent(creativeId)}`,
+			{
+				method: 'DELETE',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async getWorkspaceAIConfig(workspaceId: string): Promise<WorkspaceAIConfigDTO> {
+		return this.request<WorkspaceAIConfigDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/ai-config`,
+			{
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async upsertWorkspaceAIConfig(
+		workspaceId: string,
+		body: UpsertWorkspaceAIConfigRequest
+	): Promise<WorkspaceAIConfigDTO> {
+		return this.request<WorkspaceAIConfigDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/ai-config`,
+			{
+				method: 'PUT',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				},
+				body: JSON.stringify(body)
+			}
+		);
+	}
+
+	async deleteWorkspaceAIConfig(workspaceId: string): Promise<MessageData> {
+		return this.request<MessageData>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/ai-config`,
 			{
 				method: 'DELETE',
 				headers: {

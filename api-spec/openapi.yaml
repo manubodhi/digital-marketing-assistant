@@ -952,6 +952,84 @@ paths:
         "409":
           $ref: "#/components/responses/ErrorResponse"
 
+  /workspaces/{workspaceId}/ai-config:
+    get:
+      summary: Get Workspace AI Provider & BYOK Key Status
+      tags:
+        - Creatives
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Current workspace AI configuration (never exposes raw API key)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceAIConfigResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+    put:
+      summary: Save Encrypted BYOK AI Provider Key (Owner/Admin)
+      tags:
+        - Creatives
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertWorkspaceAIConfigRequest"
+      responses:
+        "200":
+          description: Saved encrypted BYOK AI configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceAIConfigResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      summary: Remove BYOK AI Key and Revert to Platform Defaults (Owner/Admin)
+      tags:
+        - Creatives
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          $ref: "#/components/schemas/MessageResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
 components:
   securitySchemes:
     BearerAuth:
@@ -1693,3 +1771,56 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CreativeDTO"
+
+    WorkspaceAIConfigDTO:
+      type: object
+      required:
+        - workspaceId
+        - mode
+        - provider
+        - hasApiKey
+      properties:
+        workspaceId:
+          type: string
+          format: uuid
+        mode:
+          type: string
+          enum: [byok, platform, disabled]
+        provider:
+          type: string
+        hasApiKey:
+          type: boolean
+        maskedKeyHint:
+          type: string
+        copyModel:
+          type: string
+        imageModel:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+
+    UpsertWorkspaceAIConfigRequest:
+      type: object
+      required:
+        - provider
+        - apiKey
+      properties:
+        provider:
+          type: string
+          enum: [gemini, ideogram]
+        apiKey:
+          type: string
+          minLength: 8
+        copyModel:
+          type: string
+        imageModel:
+          type: string
+
+    WorkspaceAIConfigResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/WorkspaceAIConfigDTO"

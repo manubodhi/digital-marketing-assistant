@@ -1,7 +1,9 @@
 import {
 	apiClient,
 	type CreativeDTO,
-	type GenerateCreativeRequest
+	type GenerateCreativeRequest,
+	type UpsertWorkspaceAIConfigRequest,
+	type WorkspaceAIConfigDTO
 } from '$lib/api/client';
 
 export type CreativePresetId = 'diwali' | 'new_year' | 'flash_sale' | 'product_launch' | 'custom';
@@ -57,9 +59,11 @@ export const CREATIVE_ASPECT_RATIOS: { value: CreativeAspectRatio; label: string
 
 export class CreativesStore {
 	creatives = $state<CreativeDTO[]>([]);
+	aiConfig = $state<WorkspaceAIConfigDTO | null>(null);
 	selectedId = $state<string | null>(null);
 	isLoading = $state<boolean>(false);
 	isGenerating = $state<boolean>(false);
+	isSavingAIConfig = $state<boolean>(false);
 	deletingId = $state<string | null>(null);
 	errorMessage = $state<string | null>(null);
 	successMessage = $state<string | null>(null);
@@ -85,9 +89,11 @@ export class CreativesStore {
 		this.stopPolling();
 		this.loadRequestToken++;
 		this.creatives = [];
+		this.aiConfig = null;
 		this.selectedId = null;
 		this.isLoading = false;
 		this.isGenerating = false;
+		this.isSavingAIConfig = false;
 		this.deletingId = null;
 		this.errorMessage = null;
 		this.successMessage = null;
@@ -222,6 +228,55 @@ export class CreativesStore {
 			return false;
 		} finally {
 			this.deletingId = null;
+		}
+	}
+
+	async loadAIConfig(workspaceId: string): Promise<WorkspaceAIConfigDTO | null> {
+		try {
+			const cfg = await apiClient.getWorkspaceAIConfig(workspaceId);
+			this.aiConfig = cfg;
+			return cfg;
+		} catch {
+			return null;
+		}
+	}
+
+	async saveAIConfig(
+		workspaceId: string,
+		input: UpsertWorkspaceAIConfigRequest
+	): Promise<WorkspaceAIConfigDTO | null> {
+		this.isSavingAIConfig = true;
+		this.errorMessage = null;
+		this.successMessage = null;
+
+		try {
+			const saved = await apiClient.upsertWorkspaceAIConfig(workspaceId, input);
+			this.aiConfig = saved;
+			this.successMessage = `Workspace BYOK key saved (${saved.provider}).`;
+			return saved;
+		} catch (err) {
+			this.errorMessage = (err as Error).message;
+			return null;
+		} finally {
+			this.isSavingAIConfig = false;
+		}
+	}
+
+	async removeAIConfig(workspaceId: string): Promise<boolean> {
+		this.isSavingAIConfig = true;
+		this.errorMessage = null;
+		this.successMessage = null;
+
+		try {
+			await apiClient.deleteWorkspaceAIConfig(workspaceId);
+			await this.loadAIConfig(workspaceId);
+			this.successMessage = 'Removed custom AI key; reverted to platform defaults.';
+			return true;
+		} catch (err) {
+			this.errorMessage = (err as Error).message;
+			return false;
+		} finally {
+			this.isSavingAIConfig = false;
 		}
 	}
 

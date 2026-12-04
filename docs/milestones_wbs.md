@@ -94,6 +94,7 @@ flowchart LR
 - [x] **TASK-5.3**: Implement image compositing worker (overlaying vector logo, offer text, and CTA onto backgrounds across `1:1`, `4:5`, `9:16`, `16:9`).
 - [x] **TASK-5.4**: Implement async Instagram Reels / short-form video generation pipeline and preview player.
 - [x] **TASK-5.5**: Build Creative Studio UI (`creatives.svelte.ts`, Festival/Daily presets for Diwali/New Year/Sale, preview canvas, copy variants) + Go/Vitest/Playwright E2E tests.
+- [x] **TASK-5.6**: Implement encrypted BYOK Workspace AI Provider Keys (`005_workspace_ai_configs.sql`, AES-256-GCM storage, runtime per-workspace Gemini/Ideogram resolution with platform fallback, and Creative Studio BYOK UI).
 
 ---
 

@@ -155,4 +155,44 @@ describe('CreativesStore (Svelte 5 Runes)', () => {
 		expect(conflict).toBe(false);
 		expect(store.errorMessage).toContain('scheduled post');
 	});
+
+	it('should load, save, and remove BYOK workspace AI config', async () => {
+		vi.spyOn(apiClient, 'getWorkspaceAIConfig').mockResolvedValueOnce({
+			workspaceId: wsId,
+			mode: 'platform',
+			provider: 'mock',
+			hasApiKey: false
+		});
+
+		await store.loadAIConfig(wsId);
+		expect(store.aiConfig?.mode).toBe('platform');
+
+		vi.spyOn(apiClient, 'upsertWorkspaceAIConfig').mockResolvedValueOnce({
+			workspaceId: wsId,
+			mode: 'byok',
+			provider: 'gemini',
+			hasApiKey: true,
+			maskedKeyHint: '••••wxyz'
+		});
+		const saved = await store.saveAIConfig(wsId, {
+			provider: 'gemini',
+			apiKey: 'AIzaSy-test-wxyz'
+		});
+		expect(saved?.mode).toBe('byok');
+		expect(store.aiConfig?.maskedKeyHint).toBe('••••wxyz');
+		expect(store.successMessage).toBe('Workspace BYOK key saved (gemini).');
+
+		vi.spyOn(apiClient, 'deleteWorkspaceAIConfig').mockResolvedValueOnce({
+			message: 'Removed'
+		});
+		vi.spyOn(apiClient, 'getWorkspaceAIConfig').mockResolvedValueOnce({
+			workspaceId: wsId,
+			mode: 'platform',
+			provider: 'mock',
+			hasApiKey: false
+		});
+		const removed = await store.removeAIConfig(wsId);
+		expect(removed).toBe(true);
+		expect(store.aiConfig?.hasApiKey).toBe(false);
+	});
 });
