@@ -45,15 +45,21 @@ type Campaign struct {
 }
 
 type Creative struct {
-	ID          pgtype.UUID        `json:"id"`
-	WorkspaceID pgtype.UUID        `json:"workspace_id"`
-	Prompt      string             `json:"prompt"`
-	AspectRatio string             `json:"aspect_ratio"`
-	ImageUrl    string             `json:"image_url"`
-	CopyCaption pgtype.Text        `json:"copy_caption"`
-	Tags        []string           `json:"tags"`
-	Status      string             `json:"status"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ID           pgtype.UUID        `json:"id"`
+	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
+	Prompt       string             `json:"prompt"`
+	AspectRatio  string             `json:"aspect_ratio"`
+	ImageUrl     string             `json:"image_url"`
+	CopyCaption  pgtype.Text        `json:"copy_caption"`
+	Tags         []string           `json:"tags"`
+	Status       string             `json:"status"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	MediaType    string             `json:"media_type"`
+	VideoUrl     pgtype.Text        `json:"video_url"`
+	ThumbnailUrl pgtype.Text        `json:"thumbnail_url"`
+	CopyVariants []byte             `json:"copy_variants"`
+	Preset       pgtype.Text        `json:"preset"`
+	ErrorMessage pgtype.Text        `json:"error_message"`
 }
 
 type RefreshToken struct {

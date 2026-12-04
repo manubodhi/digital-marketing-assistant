@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -13,6 +14,8 @@ import (
 	"github.com/go-chi/cors"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/auth"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/brandkit"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/creative"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/ai"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/config"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database/db"
@@ -71,6 +74,22 @@ func main() {
 	brandKitRepo := brandkit.NewRepository(queries)
 	brandKitService := brandkit.NewService(brandKitRepo, objectStore, cfg.Integrations.Storage.MaxUploadBytes)
 	brandKitHandler := brandkit.NewHandler(brandKitService, cfg.Integrations.Storage.MaxUploadBytes)
+
+	aiGenerator, err := ai.NewGeneratorFromConfig(cfg.Integrations.AI, nil)
+	if err != nil && !errors.Is(err, ai.ErrAIDisabled) {
+		log.Fatalf("Fatal: Failed to initialize AI generator: %v", err)
+	}
+	reelRenderer := ai.NewReelRendererFromConfig(cfg.Integrations.AI)
+	creativeRepo := creative.NewRepository(pool)
+	creativeService := creative.NewService(
+		creativeRepo,
+		brandKitRepo,
+		objectStore,
+		aiGenerator,
+		reelRenderer,
+		cfg.Integrations.Storage.PublicBaseURL,
+	)
+	creativeHandler := creative.NewHandler(creativeService)
 
 	// 5. HTTP Router
 	r := chi.NewRouter()
@@ -160,11 +179,15 @@ func main() {
 
 					r.Get("/members", workspaceHandler.ListMembers)
 					r.Get("/brand-kit", brandKitHandler.Get)
+					r.Get("/creatives", creativeHandler.List)
+					r.Post("/creatives/generate", creativeHandler.Generate)
+					r.Get("/creatives/{creativeId}", creativeHandler.Get)
 
 					r.Group(func(r chi.Router) {
 						r.Use(middleware.RequireRoles("owner", "admin"))
 						r.Put("/brand-kit", brandKitHandler.Upsert)
 						r.Post("/brand-kit/logo", brandKitHandler.UploadLogo)
+						r.Delete("/creatives/{creativeId}", creativeHandler.Delete)
 						r.Get("/invitations", workspaceHandler.ListInvitations)
 						r.Post("/invitations", workspaceHandler.CreateInvitation)
 						r.Delete("/invitations/{invitationId}", workspaceHandler.RevokeInvitation)
