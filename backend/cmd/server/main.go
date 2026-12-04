@@ -17,6 +17,7 @@ import (
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/campaigns"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/connections"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/creative"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/leads"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/ads"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/ai"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/config"
@@ -123,6 +124,20 @@ func main() {
 	campService := campaigns.NewService(campRepo, creativeRepo, connService, adLauncher)
 	campHandler := campaigns.NewHandler(campService)
 
+	waMessenger, err := social.NewWhatsAppMessengerFromConfig(cfg.Integrations.Social, nil)
+	if err != nil && !errors.Is(err, social.ErrSocialDisabled) {
+		log.Fatalf("Fatal: Failed to initialize WhatsApp messenger: %v", err)
+	}
+	leadsRepo := leads.NewRepository(pool)
+	leadsService := leads.NewService(
+		leadsRepo,
+		connService,
+		waMessenger,
+		cfg.Integrations.Social.MetaWebhookVerifyToken,
+		cfg.Integrations.Social.MetaAppSecret,
+	)
+	leadsHandler := leads.NewHandler(leadsService)
+
 	// 5. HTTP Router
 	r := chi.NewRouter()
 
@@ -134,7 +149,7 @@ func main() {
 
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   cfg.CORSAllowedOrigins,
-		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-Workspace-ID"},
 		AllowCredentials: true,
 		MaxAge:           300,
@@ -164,6 +179,10 @@ func main() {
 	// API v1 Routes
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/health", healthHandler)
+
+		// Public Meta Lead Generation Webhook
+		r.Get("/webhooks/meta/leads", leadsHandler.VerifyMetaWebhook)
+		r.Post("/webhooks/meta/leads", leadsHandler.HandleMetaWebhook)
 
 		// Public Auth Routes
 		r.Route("/auth", func(r chi.Router) {
@@ -221,6 +240,10 @@ func main() {
 					r.Patch("/scheduled-posts/{postId}", schedHandler.UpdateSchedule)
 					r.Post("/scheduled-posts/{postId}/publish-now", schedHandler.PublishNow)
 					r.Get("/campaigns", campHandler.List)
+					r.Get("/leads", leadsHandler.List)
+					r.Get("/leads/export", leadsHandler.ExportCSV)
+					r.Get("/leads/{leadId}", leadsHandler.GetDetail)
+					r.Get("/whatsapp/auto-reply", leadsHandler.GetAutoReply)
 
 					r.Group(func(r chi.Router) {
 						r.Use(middleware.RequireRoles("owner", "admin"))
@@ -238,6 +261,11 @@ func main() {
 						r.Post("/campaigns/{campaignId}/pause", campHandler.Pause)
 						r.Post("/campaigns/{campaignId}/resume", campHandler.Resume)
 						r.Delete("/campaigns/{campaignId}", campHandler.Delete)
+						r.Post("/leads", leadsHandler.Create)
+						r.Patch("/leads/{leadId}", leadsHandler.Update)
+						r.Delete("/leads/{leadId}", leadsHandler.Delete)
+						r.Post("/leads/{leadId}/whatsapp", leadsHandler.SendWhatsApp)
+						r.Put("/whatsapp/auto-reply", leadsHandler.UpsertAutoReply)
 						r.Get("/invitations", workspaceHandler.ListInvitations)
 						r.Post("/invitations", workspaceHandler.CreateInvitation)
 						r.Delete("/invitations/{invitationId}", workspaceHandler.RevokeInvitation)

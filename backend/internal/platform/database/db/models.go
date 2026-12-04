@@ -66,6 +66,32 @@ type Creative struct {
 	ErrorMessage pgtype.Text        `json:"error_message"`
 }
 
+type Lead struct {
+	ID             pgtype.UUID        `json:"id"`
+	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
+	CampaignID     pgtype.UUID        `json:"campaign_id"`
+	Source         string             `json:"source"`
+	ExternalLeadID string             `json:"external_lead_id"`
+	FullName       string             `json:"full_name"`
+	Email          string             `json:"email"`
+	Phone          string             `json:"phone"`
+	Status         string             `json:"status"`
+	Notes          string             `json:"notes"`
+	RawPayload     []byte             `json:"raw_payload"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+type LeadActivity struct {
+	ID           pgtype.UUID        `json:"id"`
+	LeadID       pgtype.UUID        `json:"lead_id"`
+	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
+	ActivityType string             `json:"activity_type"`
+	Description  string             `json:"description"`
+	Metadata     []byte             `json:"metadata"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
 type RefreshToken struct {
 	ID            pgtype.UUID        `json:"id"`
 	FamilyID      pgtype.UUID        `json:"family_id"`
@@ -150,6 +176,30 @@ type UserTotpBackupCode struct {
 	CodeHash  string             `json:"code_hash"`
 	UsedAt    pgtype.Timestamptz `json:"used_at"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type WebhookEvent struct {
+	ID              pgtype.UUID        `json:"id"`
+	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
+	Provider        string             `json:"provider"`
+	EventType       string             `json:"event_type"`
+	ExternalEventID string             `json:"external_event_id"`
+	Status          string             `json:"status"`
+	Payload         []byte             `json:"payload"`
+	ErrorMessage    string             `json:"error_message"`
+	ReceivedAt      pgtype.Timestamptz `json:"received_at"`
+	ProcessedAt     pgtype.Timestamptz `json:"processed_at"`
+}
+
+type WhatsappAutoReply struct {
+	ID               pgtype.UUID        `json:"id"`
+	WorkspaceID      pgtype.UUID        `json:"workspace_id"`
+	IsEnabled        bool               `json:"is_enabled"`
+	TriggerSource    string             `json:"trigger_source"`
+	GreetingTemplate string             `json:"greeting_template"`
+	NotifyPhone      string             `json:"notify_phone"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 }
 
 type Workspace struct {

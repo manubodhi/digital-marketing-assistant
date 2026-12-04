@@ -113,11 +113,11 @@ flowchart LR
 
 ---
 
-### Milestone 8: Lead Generation Webhooks & WhatsApp CRM
-- [ ] **TASK-8.1**: Add migration `005_leads_crm.sql` (`leads`, `lead_activities`, `whatsapp_auto_replies`, `webhook_events`).
-- [ ] **TASK-8.2**: Implement Meta Instant Lead Form webhook (`GET` verify + `POST` `X-Hub-Signature-256` signature validation + tenant routing).
-- [ ] **TASK-8.3**: Implement WhatsApp Cloud API instant lead notifications & configurable auto-replies.
-- [ ] **TASK-8.4**: Build Incoming Leads CRM Table UI (`routes/(dashboard)/[workspaceId]/leads/+page.svelte`) with status pipeline, filtering, and CSV export + tests.
+### Milestone 8: Lead Generation Webhooks & WhatsApp CRM (COMPLETE)
+- [x] **TASK-8.1**: Add migration `008_leads_crm.sql` (`leads`, `lead_activities`, `whatsapp_auto_replies`, `webhook_events`).
+- [x] **TASK-8.2**: Implement Meta Instant Lead Form webhook (`GET` verify + `POST` `X-Hub-Signature-256` signature validation + tenant routing).
+- [x] **TASK-8.3**: Implement WhatsApp Cloud API instant lead notifications & configurable auto-replies.
+- [x] **TASK-8.4**: Build Incoming Leads CRM Table UI (`routes/(dashboard)/[workspaceId]/leads/+page.svelte`) with status pipeline, filtering, and CSV export + tests.
 
 ---
 

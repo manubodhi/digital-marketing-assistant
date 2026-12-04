@@ -79,10 +79,12 @@ type AIConfig struct {
 }
 
 type SocialConfig struct {
-	Mode              IntegrationMode `json:"mode"` // disabled | mock | live
-	MetaGraphURL      string          `json:"metaGraphUrl,omitempty"`
-	WhatsAppGraphURL  string          `json:"whatsappGraphUrl,omitempty"`
-	GoogleAdsEndpoint string          `json:"googleAdsEndpoint,omitempty"`
+	Mode                   IntegrationMode `json:"mode"` // disabled | mock | live
+	MetaGraphURL           string          `json:"metaGraphUrl,omitempty"`
+	WhatsAppGraphURL       string          `json:"whatsappGraphUrl,omitempty"`
+	GoogleAdsEndpoint      string          `json:"googleAdsEndpoint,omitempty"`
+	MetaWebhookVerifyToken string          `json:"-"` // Strictly loaded from environment / .env
+	MetaAppSecret          string          `json:"-"` // Strictly loaded from environment / .env
 }
 
 type IntegrationsConfig struct {
@@ -472,6 +474,12 @@ func applyEnvOverrides(cfg *Config, getEnv func(string) string) {
 	}
 	if gAdsURL := strings.TrimRight(strings.TrimSpace(getEnv("SOCIAL_GOOGLE_ADS_ENDPOINT")), "/"); gAdsURL != "" {
 		cfg.Integrations.Social.GoogleAdsEndpoint = gAdsURL
+	}
+	if verifyToken := strings.TrimSpace(getEnv("META_WEBHOOK_VERIFY_TOKEN")); verifyToken != "" {
+		cfg.Integrations.Social.MetaWebhookVerifyToken = verifyToken
+	}
+	if appSecret := strings.TrimSpace(getEnv("META_APP_SECRET")); appSecret != "" {
+		cfg.Integrations.Social.MetaAppSecret = appSecret
 	}
 
 	for name, provider := range cfg.Integrations.OAuth {
