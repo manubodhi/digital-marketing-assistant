@@ -88,6 +88,9 @@ func main() {
 		aiGenerator,
 		reelRenderer,
 		cfg.Integrations.Storage.PublicBaseURL,
+		cfg.TOTPEncryptionKey,
+		cfg.Integrations.AI,
+		nil,
 	)
 	creativeHandler := creative.NewHandler(creativeService)
 
@@ -179,6 +182,7 @@ func main() {
 
 					r.Get("/members", workspaceHandler.ListMembers)
 					r.Get("/brand-kit", brandKitHandler.Get)
+					r.Get("/ai-config", creativeHandler.GetAIConfig)
 					r.Get("/creatives", creativeHandler.List)
 					r.Post("/creatives/generate", creativeHandler.Generate)
 					r.Get("/creatives/{creativeId}", creativeHandler.Get)
@@ -187,6 +191,8 @@ func main() {
 						r.Use(middleware.RequireRoles("owner", "admin"))
 						r.Put("/brand-kit", brandKitHandler.Upsert)
 						r.Post("/brand-kit/logo", brandKitHandler.UploadLogo)
+						r.Put("/ai-config", creativeHandler.UpsertAIConfig)
+						r.Delete("/ai-config", creativeHandler.DeleteAIConfig)
 						r.Delete("/creatives/{creativeId}", creativeHandler.Delete)
 						r.Get("/invitations", workspaceHandler.ListInvitations)
 						r.Post("/invitations", workspaceHandler.CreateInvitation)

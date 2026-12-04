@@ -148,6 +148,16 @@ type Workspace struct {
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
+type WorkspaceAiConfig struct {
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	Provider    string             `json:"provider"`
+	ApiKeyEnc   string             `json:"api_key_enc"`
+	KeyHint     string             `json:"key_hint"`
+	CopyModel   string             `json:"copy_model"`
+	ImageModel  string             `json:"image_model"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+}
+
 type WorkspaceInvitation struct {
 	ID          pgtype.UUID        `json:"id"`
 	WorkspaceID pgtype.UUID        `json:"workspace_id"`

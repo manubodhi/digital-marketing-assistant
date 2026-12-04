@@ -18,6 +18,9 @@ type Repository interface {
 	ListByWorkspace(ctx context.Context, workspaceID uuid.UUID, limit, offset int32) ([]db.Creative, error)
 	UpdateStatusAndAssets(ctx context.Context, params db.UpdateCreativeStatusAndAssetsParams) (*db.Creative, error)
 	Delete(ctx context.Context, id, workspaceID uuid.UUID) (int64, error)
+	GetAIConfig(ctx context.Context, workspaceID uuid.UUID) (*db.WorkspaceAiConfig, error)
+	UpsertAIConfig(ctx context.Context, params db.UpsertWorkspaceAIConfigParams) (*db.WorkspaceAiConfig, error)
+	DeleteAIConfig(ctx context.Context, workspaceID uuid.UUID) error
 }
 
 type pgRepository struct {
@@ -84,4 +87,28 @@ func (r *pgRepository) Delete(ctx context.Context, id, workspaceID uuid.UUID) (i
 		return 0, err
 	}
 	return rows, nil
+}
+
+func (r *pgRepository) GetAIConfig(ctx context.Context, workspaceID uuid.UUID) (*db.WorkspaceAiConfig, error) {
+	row, err := r.q.GetWorkspaceAIConfig(ctx, database.UUIDToPgtype(workspaceID))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &row, nil
+}
+
+func (r *pgRepository) UpsertAIConfig(ctx context.Context, params db.UpsertWorkspaceAIConfigParams) (*db.WorkspaceAiConfig, error) {
+	row, err := r.q.UpsertWorkspaceAIConfig(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
+func (r *pgRepository) DeleteAIConfig(ctx context.Context, workspaceID uuid.UUID) error {
+	_, err := r.q.DeleteWorkspaceAIConfig(ctx, database.UUIDToPgtype(workspaceID))
+	return err
 }

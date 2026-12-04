@@ -3,11 +3,16 @@ package creative
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"image"
 	"image/color"
 	"image/png"
+	"io"
+	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -15,19 +20,32 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/ai"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/config"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database/db"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/storage"
 )
 
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+var testEncKey = sha256.Sum256([]byte("test-byok-encryption-key-32-bytes!"))
+
 type mockCreativeRepo struct {
-	mu      sync.Mutex
-	items   map[uuid.UUID]db.Creative
-	inUseID uuid.UUID
+	mu        sync.Mutex
+	items     map[uuid.UUID]db.Creative
+	aiConfigs map[uuid.UUID]db.WorkspaceAiConfig
+	inUseID   uuid.UUID
 }
 
 func newMockCreativeRepo() *mockCreativeRepo {
-	return &mockCreativeRepo{items: make(map[uuid.UUID]db.Creative)}
+	return &mockCreativeRepo{
+		items:     make(map[uuid.UUID]db.Creative),
+		aiConfigs: make(map[uuid.UUID]db.WorkspaceAiConfig),
+	}
 }
 
 func (m *mockCreativeRepo) Create(_ context.Context, p db.CreateCreativeParams) (*db.Creative, error) {
@@ -117,6 +135,40 @@ func (m *mockCreativeRepo) Delete(_ context.Context, id, workspaceID uuid.UUID) 
 	}
 	delete(m.items, id)
 	return 1, nil
+}
+
+func (m *mockCreativeRepo) GetAIConfig(_ context.Context, workspaceID uuid.UUID) (*db.WorkspaceAiConfig, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cfg, ok := m.aiConfigs[workspaceID]
+	if !ok {
+		return nil, nil
+	}
+	return &cfg, nil
+}
+
+func (m *mockCreativeRepo) UpsertAIConfig(_ context.Context, p db.UpsertWorkspaceAIConfigParams) (*db.WorkspaceAiConfig, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	wsID := database.PgtypeToUUID(p.WorkspaceID)
+	row := db.WorkspaceAiConfig{
+		WorkspaceID: p.WorkspaceID,
+		Provider:    p.Provider,
+		ApiKeyEnc:   p.ApiKeyEnc,
+		KeyHint:     p.KeyHint,
+		CopyModel:   p.CopyModel,
+		ImageModel:  p.ImageModel,
+		UpdatedAt:   pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true},
+	}
+	m.aiConfigs[wsID] = row
+	return &row, nil
+}
+
+func (m *mockCreativeRepo) DeleteAIConfig(_ context.Context, workspaceID uuid.UUID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.aiConfigs, workspaceID)
+	return nil
 }
 
 type mockBrandRepo struct {
@@ -224,7 +276,7 @@ func TestCreativeService_PosterGenerationWithBrandKitAndTenantIsolation(t *testi
 		},
 	}
 
-	svc := NewService(repo, brandRepo, store, ai.NewMockGenerator(), ai.NewPureGoReelRenderer(), "http://localhost:8080/uploads")
+	svc := NewService(repo, brandRepo, store, ai.NewMockGenerator(), ai.NewPureGoReelRenderer(), "http://localhost:8080/uploads", testEncKey, config.AIConfig{}, nil)
 
 	created, err := svc.Generate(ctx, ws1, GenerateInput{
 		Prompt:      "Diwali Festive Blend Launch with 20% off",
@@ -276,7 +328,7 @@ func TestCreativeService_AsyncReelLifecycle_AndValidation(t *testing.T) {
 	ws := uuid.New()
 	repo := newMockCreativeRepo()
 	store := newMemStore("http://localhost:8080/uploads")
-	svc := NewService(repo, &mockBrandRepo{kits: map[uuid.UUID]*db.BrandKit{}}, store, ai.NewMockGenerator(), ai.NewPureGoReelRenderer(), "http://localhost:8080/uploads")
+	svc := NewService(repo, &mockBrandRepo{kits: map[uuid.UUID]*db.BrandKit{}}, store, ai.NewMockGenerator(), ai.NewPureGoReelRenderer(), "http://localhost:8080/uploads", testEncKey, config.AIConfig{}, nil)
 
 	// Validation checks
 	if _, err := svc.Generate(ctx, ws, GenerateInput{Prompt: "   "}); !errors.Is(err, ErrPromptRequired) {
@@ -311,7 +363,7 @@ func TestCreativeService_AsyncReelLifecycle_AndValidation(t *testing.T) {
 	}
 
 	// Failed renderer marks creative failed cleanly
-	failSvc := NewService(repo, &mockBrandRepo{kits: map[uuid.UUID]*db.BrandKit{}}, store, ai.NewMockGenerator(), failingReelRenderer{}, "http://localhost:8080/uploads")
+	failSvc := NewService(repo, &mockBrandRepo{kits: map[uuid.UUID]*db.BrandKit{}}, store, ai.NewMockGenerator(), failingReelRenderer{}, "http://localhost:8080/uploads", testEncKey, config.AIConfig{}, nil)
 	failedJob, err := failSvc.Generate(ctx, ws, GenerateInput{Prompt: "Broken reel", MediaType: "reel"})
 	if err != nil {
 		t.Fatalf("expected initial queueing to succeed, got %v", err)
@@ -327,5 +379,86 @@ func TestCreativeService_AsyncReelLifecycle_AndValidation(t *testing.T) {
 	repo.inUseID = cid
 	if err := svc.Delete(ctx, ws, cid); !errors.Is(err, ErrCreativeInUse) {
 		t.Fatalf("expected ErrCreativeInUse, got %v", err)
+	}
+}
+
+func TestCreativeService_BYOKLifecycleAndResolution(t *testing.T) {
+	ctx := context.Background()
+	ws := uuid.New()
+	repo := newMockCreativeRepo()
+	store := newMemStore("http://localhost:8080/uploads")
+	pngB64 := base64.StdEncoding.EncodeToString(makeDummyPNG(t))
+
+	var seenKeyHeader string
+	httpClient := &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			seenKeyHeader = r.Header.Get("x-goog-api-key")
+			if strings.Contains(r.URL.Path, ":generateContent") {
+				vJSON, _ := json.Marshal([]ai.CopyVariant{{
+					Tone:     "Bold",
+					Headline: "BYOK Gemini Poster",
+					Caption:  "Generated with workspace key.",
+					CTA:      "Shop",
+					Hashtags: []string{"#BYOK"},
+				}})
+				payload, _ := json.Marshal(map[string]any{
+					"candidates": []map[string]any{
+						{"content": map[string]any{"parts": []map[string]string{{"text": string(vJSON)}}}},
+					},
+				})
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(payload))}, nil
+			}
+			payload, _ := json.Marshal(map[string]any{
+				"predictions": []map[string]string{{"bytesBase64Encoded": pngB64}},
+			})
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(payload))}, nil
+		}),
+	}
+
+	// Platform AI generator is nil (disabled globally), proving BYOK resolves workspace key independently.
+	svc := NewService(repo, &mockBrandRepo{kits: map[uuid.UUID]*db.BrandKit{}}, store, nil, nil, "http://localhost:8080/uploads", testEncKey, config.AIConfig{
+		GeminiEndpoint: "https://generativelanguage.googleapis.com",
+		CopyModel:      "gemini-2.5-flash",
+		ImageModel:     "imagen-3.0-generate-002",
+	}, httpClient)
+
+	initial, err := svc.GetWorkspaceAIConfig(ctx, ws)
+	if err != nil || initial.Mode != "disabled" || initial.HasAPIKey {
+		t.Fatalf("expected disabled platform config before BYOK, got %+v err=%v", initial, err)
+	}
+
+	if _, err := svc.Generate(ctx, ws, GenerateInput{Prompt: "No key yet"}); !errors.Is(err, ErrAIUnavailable) {
+		t.Fatalf("expected ErrAIUnavailable without platform or BYOK key, got %v", err)
+	}
+
+	saved, err := svc.UpsertWorkspaceAIConfig(ctx, ws, UpsertAIConfigInput{
+		Provider: "gemini",
+		APIKey:   "AIzaSy-workspace-secret-wxyz",
+	})
+	if err != nil {
+		t.Fatalf("UpsertWorkspaceAIConfig failed: %v", err)
+	}
+	if saved.Mode != "byok" || !saved.HasAPIKey || saved.MaskedKeyHint != "••••wxyz" {
+		t.Fatalf("unexpected BYOK DTO: %+v", saved)
+	}
+	// Stored ciphertext must not contain plaintext API key
+	if strings.Contains(repo.aiConfigs[ws].ApiKeyEnc, "AIzaSy-workspace-secret-wxyz") {
+		t.Fatalf("API key stored unencrypted!")
+	}
+
+	created, err := svc.Generate(ctx, ws, GenerateInput{Prompt: "Use my BYOK key", AspectRatio: "1:1"})
+	if err != nil || created.Status != "ready" {
+		t.Fatalf("Generate with BYOK key failed: %v", err)
+	}
+	if seenKeyHeader != "AIzaSy-workspace-secret-wxyz" {
+		t.Fatalf("expected decrypted BYOK key in header, got %q", seenKeyHeader)
+	}
+
+	if err := svc.DeleteWorkspaceAIConfig(ctx, ws); err != nil {
+		t.Fatalf("DeleteWorkspaceAIConfig failed: %v", err)
+	}
+	afterDelete, _ := svc.GetWorkspaceAIConfig(ctx, ws)
+	if afterDelete.HasAPIKey || afterDelete.Mode != "disabled" {
+		t.Fatalf("expected BYOK removal to revert to platform status, got %+v", afterDelete)
 	}
 }

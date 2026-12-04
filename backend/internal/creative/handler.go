@@ -142,3 +142,60 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 
 	response.JSON(w, http.StatusOK, map[string]string{"message": "Creative deleted"})
 }
+
+func (h *Handler) GetAIConfig(w http.ResponseWriter, r *http.Request) {
+	wsID, ok := middleware.GetTenantID(r.Context())
+	if !ok {
+		response.Error(w, http.StatusForbidden, "FORBIDDEN", "Workspace context required")
+		return
+	}
+
+	dto, err := h.service.GetWorkspaceAIConfig(r.Context(), wsID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load AI configuration")
+		return
+	}
+	response.JSON(w, http.StatusOK, dto)
+}
+
+func (h *Handler) UpsertAIConfig(w http.ResponseWriter, r *http.Request) {
+	wsID, ok := middleware.GetTenantID(r.Context())
+	if !ok {
+		response.Error(w, http.StatusForbidden, "FORBIDDEN", "Workspace context required")
+		return
+	}
+
+	var req UpsertAIConfigInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed JSON request body")
+		return
+	}
+
+	dto, err := h.service.UpsertWorkspaceAIConfig(r.Context(), wsID, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrInvalidAIProvider),
+			errors.Is(err, ErrInvalidAPIKey),
+			errors.Is(err, ErrInvalidModelName):
+			response.Error(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		default:
+			response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to save AI configuration")
+		}
+		return
+	}
+	response.JSON(w, http.StatusOK, dto)
+}
+
+func (h *Handler) DeleteAIConfig(w http.ResponseWriter, r *http.Request) {
+	wsID, ok := middleware.GetTenantID(r.Context())
+	if !ok {
+		response.Error(w, http.StatusForbidden, "FORBIDDEN", "Workspace context required")
+		return
+	}
+
+	if err := h.service.DeleteWorkspaceAIConfig(r.Context(), wsID); err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to remove AI configuration")
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]string{"message": "Workspace AI key removed; reverted to platform defaults"})
+}

@@ -2,10 +2,12 @@ package creative
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +15,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/brandkit"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/ai"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/config"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/crypto"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database/db"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/storage"
@@ -27,6 +31,9 @@ var (
 	ErrCreativeInUse      = errors.New("creative is referenced by a scheduled post and cannot be deleted")
 	ErrAIUnavailable      = errors.New("AI creative service is disabled or unavailable")
 	ErrStorageUnavailable = errors.New("asset storage is not configured")
+	ErrInvalidAIProvider  = errors.New("BYOK AI provider must be gemini or ideogram")
+	ErrInvalidAPIKey      = errors.New("API key must be between 8 and 256 characters")
+	ErrInvalidModelName   = errors.New("model name must be at most 100 characters")
 )
 
 type CreativeDTO struct {
@@ -55,6 +62,24 @@ type GenerateInput struct {
 	OfferBadge  string `json:"offerBadge"`
 }
 
+type WorkspaceAIConfigDTO struct {
+	WorkspaceID   uuid.UUID `json:"workspaceId"`
+	Mode          string    `json:"mode"` // byok | platform | disabled
+	Provider      string    `json:"provider"`
+	HasAPIKey     bool      `json:"hasApiKey"`
+	MaskedKeyHint string    `json:"maskedKeyHint,omitempty"`
+	CopyModel     string    `json:"copyModel,omitempty"`
+	ImageModel    string    `json:"imageModel,omitempty"`
+	UpdatedAt     string    `json:"updatedAt,omitempty"`
+}
+
+type UpsertAIConfigInput struct {
+	Provider   string `json:"provider"`
+	APIKey     string `json:"apiKey"`
+	CopyModel  string `json:"copyModel"`
+	ImageModel string `json:"imageModel"`
+}
+
 type Service struct {
 	repo          Repository
 	brandKitRepo  brandkit.Repository
@@ -62,6 +87,9 @@ type Service struct {
 	generator     ai.Generator
 	reelRenderer  ai.ReelRenderer
 	publicBaseURL string
+	encryptionKey [32]byte
+	baseAICfg     config.AIConfig
+	httpClient    *http.Client
 	reelSem       chan struct{}
 	bgWG          sync.WaitGroup
 }
@@ -73,9 +101,15 @@ func NewService(
 	generator ai.Generator,
 	reelRenderer ai.ReelRenderer,
 	publicBaseURL string,
+	encryptionKey [32]byte,
+	baseAICfg config.AIConfig,
+	httpClient *http.Client,
 ) *Service {
 	if reelRenderer == nil {
 		reelRenderer = ai.NewPureGoReelRenderer()
+	}
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 30 * time.Second}
 	}
 	return &Service{
 		repo:          repo,
@@ -84,6 +118,9 @@ func NewService(
 		generator:     generator,
 		reelRenderer:  reelRenderer,
 		publicBaseURL: strings.TrimRight(strings.TrimSpace(publicBaseURL), "/"),
+		encryptionKey: encryptionKey,
+		baseAICfg:     baseAICfg,
+		httpClient:    httpClient,
 		reelSem:       make(chan struct{}, 4),
 	}
 }
@@ -96,8 +133,10 @@ func (s *Service) Generate(ctx context.Context, workspaceID uuid.UUID, input Gen
 	if s.store == nil {
 		return nil, ErrStorageUnavailable
 	}
-	if s.generator == nil {
-		return nil, ErrAIUnavailable
+
+	gen, err := s.resolveGenerator(ctx, workspaceID)
+	if err != nil {
+		return nil, err
 	}
 
 	prompt := strings.TrimSpace(input.Prompt)
@@ -163,12 +202,12 @@ func (s *Service) Generate(ctx context.Context, workspaceID uuid.UUID, input Gen
 		}
 
 		badgeText := resolveBadgeLabel(preset, input.OfferBadge, brandCtx.BrandName)
-		s.dispatchReelJob(creativeID, workspaceID, prompt, aspectRatio, preset, badgeText, brandCtx, logoBytes)
+		s.dispatchReelJob(gen, creativeID, workspaceID, prompt, aspectRatio, preset, badgeText, brandCtx, logoBytes)
 		return mapCreativeDTO(row), nil
 	}
 
 	// Synchronous poster pipeline: copy + background + composited PNG + store
-	variants, bgBytes, err := s.generateAssets(ctx, prompt, preset, mediaType, aspectRatio, brandCtx)
+	variants, bgBytes, err := s.generateAssets(ctx, gen, prompt, preset, mediaType, aspectRatio, brandCtx)
 	if err != nil {
 		return nil, err
 	}
@@ -266,6 +305,7 @@ func (s *Service) Delete(ctx context.Context, workspaceID, creativeID uuid.UUID)
 }
 
 func (s *Service) dispatchReelJob(
+	gen ai.Generator,
 	creativeID, workspaceID uuid.UUID,
 	prompt, aspectRatio, preset, badgeText string,
 	brandCtx ai.BrandContext,
@@ -287,7 +327,7 @@ func (s *Service) dispatchReelJob(
 			}
 		}()
 
-		variants, bgBytes, err := s.generateAssets(ctx, prompt, preset, "reel", aspectRatio, brandCtx)
+		variants, bgBytes, err := s.generateAssets(ctx, gen, prompt, preset, "reel", aspectRatio, brandCtx)
 		if err != nil {
 			s.markReelFailed(ctx, creativeID, workspaceID, err.Error())
 			return
@@ -372,10 +412,11 @@ func (s *Service) markReelFailed(ctx context.Context, creativeID, workspaceID uu
 
 func (s *Service) generateAssets(
 	ctx context.Context,
+	gen ai.Generator,
 	prompt, preset, mediaType, aspectRatio string,
 	brand ai.BrandContext,
 ) ([]ai.CopyVariant, []byte, error) {
-	variants, err := s.generator.GenerateCopy(ctx, ai.CopyRequest{
+	variants, err := gen.GenerateCopy(ctx, ai.CopyRequest{
 		Prompt:    prompt,
 		Preset:    preset,
 		MediaType: mediaType,
@@ -384,7 +425,7 @@ func (s *Service) generateAssets(
 	if err != nil {
 		return nil, nil, err
 	}
-	bgBytes, err := s.generator.GenerateBackground(ctx, ai.ImageRequest{
+	bgBytes, err := gen.GenerateBackground(ctx, ai.ImageRequest{
 		Prompt:      prompt,
 		Preset:      preset,
 		AspectRatio: aspectRatio,
@@ -394,6 +435,137 @@ func (s *Service) generateAssets(
 		return nil, nil, err
 	}
 	return variants, bgBytes, nil
+}
+
+func (s *Service) GetWorkspaceAIConfig(ctx context.Context, workspaceID uuid.UUID) (*WorkspaceAIConfigDTO, error) {
+	row, err := s.repo.GetAIConfig(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load workspace AI config: %w", err)
+	}
+	if row != nil {
+		updatedAt := ""
+		if row.UpdatedAt.Valid {
+			updatedAt = row.UpdatedAt.Time.UTC().Format(time.RFC3339)
+		}
+		return &WorkspaceAIConfigDTO{
+			WorkspaceID:   workspaceID,
+			Mode:          "byok",
+			Provider:      row.Provider,
+			HasAPIKey:     true,
+			MaskedKeyHint: row.KeyHint,
+			CopyModel:     row.CopyModel,
+			ImageModel:    row.ImageModel,
+			UpdatedAt:     updatedAt,
+		}, nil
+	}
+
+	mode := "disabled"
+	provider := ""
+	if s.generator != nil {
+		mode = "platform"
+		provider = s.generator.ProviderName()
+	}
+	return &WorkspaceAIConfigDTO{
+		WorkspaceID: workspaceID,
+		Mode:        mode,
+		Provider:    provider,
+		HasAPIKey:   false,
+		CopyModel:   s.baseAICfg.CopyModel,
+		ImageModel:  s.baseAICfg.ImageModel,
+	}, nil
+}
+
+func (s *Service) UpsertWorkspaceAIConfig(ctx context.Context, workspaceID uuid.UUID, input UpsertAIConfigInput) (*WorkspaceAIConfigDTO, error) {
+	provider := strings.ToLower(strings.TrimSpace(input.Provider))
+	if provider != "gemini" && provider != "ideogram" {
+		return nil, ErrInvalidAIProvider
+	}
+
+	apiKey := strings.TrimSpace(input.APIKey)
+	if len(apiKey) < 8 || len(apiKey) > 256 {
+		return nil, ErrInvalidAPIKey
+	}
+
+	copyModel := strings.TrimSpace(input.CopyModel)
+	imageModel := strings.TrimSpace(input.ImageModel)
+	if len(copyModel) > 100 || len(imageModel) > 100 {
+		return nil, ErrInvalidModelName
+	}
+
+	cipherBytes, err := crypto.EncryptAESGCM(s.encryptionKey, []byte(apiKey))
+	if err != nil {
+		return nil, fmt.Errorf("failed to encrypt API key: %w", err)
+	}
+	encB64 := base64.StdEncoding.EncodeToString(cipherBytes)
+
+	hint := "••••" + apiKey[len(apiKey)-4:]
+	row, err := s.repo.UpsertAIConfig(ctx, db.UpsertWorkspaceAIConfigParams{
+		WorkspaceID: database.UUIDToPgtype(workspaceID),
+		Provider:    provider,
+		ApiKeyEnc:   encB64,
+		KeyHint:     hint,
+		CopyModel:   copyModel,
+		ImageModel:  imageModel,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to persist workspace AI config: %w", err)
+	}
+
+	updatedAt := ""
+	if row.UpdatedAt.Valid {
+		updatedAt = row.UpdatedAt.Time.UTC().Format(time.RFC3339)
+	}
+	return &WorkspaceAIConfigDTO{
+		WorkspaceID:   workspaceID,
+		Mode:          "byok",
+		Provider:      row.Provider,
+		HasAPIKey:     true,
+		MaskedKeyHint: row.KeyHint,
+		CopyModel:     row.CopyModel,
+		ImageModel:    row.ImageModel,
+		UpdatedAt:     updatedAt,
+	}, nil
+}
+
+func (s *Service) DeleteWorkspaceAIConfig(ctx context.Context, workspaceID uuid.UUID) error {
+	return s.repo.DeleteAIConfig(ctx, workspaceID)
+}
+
+func (s *Service) resolveGenerator(ctx context.Context, workspaceID uuid.UUID) (ai.Generator, error) {
+	row, err := s.repo.GetAIConfig(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load workspace AI config: %w", err)
+	}
+	if row != nil && strings.TrimSpace(row.ApiKeyEnc) != "" {
+		cipherBytes, err := base64.StdEncoding.DecodeString(row.ApiKeyEnc)
+		if err != nil {
+			return nil, fmt.Errorf("corrupted workspace AI key encoding: %w", err)
+		}
+		plainBytes, err := crypto.DecryptAESGCM(s.encryptionKey, cipherBytes)
+		if err != nil {
+			return nil, fmt.Errorf("failed to decrypt workspace AI key: %w", err)
+		}
+		apiKey := strings.TrimSpace(string(plainBytes))
+		switch row.Provider {
+		case "gemini":
+			copyModel := row.CopyModel
+			if copyModel == "" {
+				copyModel = s.baseAICfg.CopyModel
+			}
+			imageModel := row.ImageModel
+			if imageModel == "" {
+				imageModel = s.baseAICfg.ImageModel
+			}
+			return ai.NewGeminiGenerator(s.baseAICfg.GeminiEndpoint, apiKey, copyModel, imageModel, s.httpClient), nil
+		case "ideogram":
+			return ai.NewIdeogramGenerator(s.baseAICfg.IdeogramEndpoint, apiKey, row.ImageModel, s.httpClient), nil
+		}
+	}
+
+	if s.generator == nil {
+		return nil, ErrAIUnavailable
+	}
+	return s.generator, nil
 }
 
 func (s *Service) resolveBrandContext(ctx context.Context, workspaceID uuid.UUID) (ai.BrandContext, []byte) {
