@@ -42,6 +42,10 @@ type Campaign struct {
 	Metrics            []byte             `json:"metrics"`
 	CreatedAt          pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
+	Objective          string             `json:"objective"`
+	CreativeID         pgtype.UUID        `json:"creative_id"`
+	SocialAccountID    pgtype.UUID        `json:"social_account_id"`
+	Targeting          []byte             `json:"targeting"`
 }
 
 type Creative struct {

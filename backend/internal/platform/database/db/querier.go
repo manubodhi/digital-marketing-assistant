@@ -20,6 +20,7 @@ type Querier interface {
 	CountUserIdentitiesByUserID(ctx context.Context, userID pgtype.UUID) (int64, error)
 	CreateAuthVerificationToken(ctx context.Context, arg CreateAuthVerificationTokenParams) (AuthVerificationToken, error)
 	CreateBackupCode(ctx context.Context, arg CreateBackupCodeParams) error
+	CreateCampaign(ctx context.Context, arg CreateCampaignParams) (Campaign, error)
 	CreateCreative(ctx context.Context, arg CreateCreativeParams) (Creative, error)
 	CreateOAuthUser(ctx context.Context, arg CreateOAuthUserParams) (User, error)
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
@@ -29,6 +30,7 @@ type Querier interface {
 	CreateUserIdentity(ctx context.Context, arg CreateUserIdentityParams) (UserIdentity, error)
 	CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error)
 	CreateWorkspaceInvitation(ctx context.Context, arg CreateWorkspaceInvitationParams) (WorkspaceInvitation, error)
+	DeleteCampaign(ctx context.Context, arg DeleteCampaignParams) (int64, error)
 	DeleteCreative(ctx context.Context, arg DeleteCreativeParams) (int64, error)
 	DeleteScheduledPost(ctx context.Context, arg DeleteScheduledPostParams) (int64, error)
 	DeleteSocialAccount(ctx context.Context, arg DeleteSocialAccountParams) (int64, error)
@@ -38,6 +40,7 @@ type Querier interface {
 	DisableUserTOTP(ctx context.Context, id pgtype.UUID) error
 	EnableUserTOTP(ctx context.Context, id pgtype.UUID) error
 	GetBrandKitByWorkspaceID(ctx context.Context, workspaceID pgtype.UUID) (BrandKit, error)
+	GetCampaignByID(ctx context.Context, arg GetCampaignByIDParams) (Campaign, error)
 	GetCreativeByID(ctx context.Context, arg GetCreativeByIDParams) (Creative, error)
 	GetRefreshTokenWithFamilyByHash(ctx context.Context, tokenHash string) (GetRefreshTokenWithFamilyByHashRow, error)
 	GetScheduledPostByID(ctx context.Context, arg GetScheduledPostByIDParams) (ScheduledPost, error)
@@ -54,6 +57,7 @@ type Querier interface {
 	GetWorkspaceMembershipByEmail(ctx context.Context, arg GetWorkspaceMembershipByEmailParams) (WorkspaceMember, error)
 	InvalidatePendingWorkspaceInvitations(ctx context.Context, arg InvalidatePendingWorkspaceInvitationsParams) error
 	InvalidateUserVerificationTokens(ctx context.Context, arg InvalidateUserVerificationTokensParams) error
+	ListCampaignsByWorkspace(ctx context.Context, workspaceID pgtype.UUID) ([]Campaign, error)
 	ListCreativesByWorkspace(ctx context.Context, arg ListCreativesByWorkspaceParams) ([]Creative, error)
 	ListDueScheduledPosts(ctx context.Context, limit int32) ([]ScheduledPost, error)
 	ListPendingWorkspaceInvitations(ctx context.Context, workspaceID pgtype.UUID) ([]ListPendingWorkspaceInvitationsRow, error)
@@ -73,6 +77,8 @@ type Querier interface {
 	RevokeWorkspaceInvitation(ctx context.Context, arg RevokeWorkspaceInvitationParams) (int64, error)
 	SetUserPendingTOTPSecret(ctx context.Context, arg SetUserPendingTOTPSecretParams) error
 	UpdateBrandKitLogo(ctx context.Context, arg UpdateBrandKitLogoParams) error
+	UpdateCampaignLaunch(ctx context.Context, arg UpdateCampaignLaunchParams) (Campaign, error)
+	UpdateCampaignStatus(ctx context.Context, arg UpdateCampaignStatusParams) (Campaign, error)
 	UpdateCreativeStatusAndAssets(ctx context.Context, arg UpdateCreativeStatusAndAssetsParams) (Creative, error)
 	UpdateScheduledPostSchedule(ctx context.Context, arg UpdateScheduledPostScheduleParams) (ScheduledPost, error)
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
