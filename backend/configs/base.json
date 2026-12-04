@@ -17,6 +17,13 @@
       "publicBaseUrl": "http://localhost:8080/uploads",
       "maxUploadBytes": 5242880
     },
+    "ai": {
+      "mode": "disabled",
+      "provider": "gemini",
+      "copyModel": "gemini-2.5-flash",
+      "imageModel": "imagen-3.0-generate-002",
+      "videoMode": "disabled"
+    },
     "oauth": {
       "google": {
         "mode": "disabled",

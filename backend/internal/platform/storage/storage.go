@@ -15,10 +15,12 @@ var (
 	ErrEmptyFile         = errors.New("uploaded file is empty")
 	ErrUnsupportedMedia  = errors.New("only PNG, JPEG, and WebP images are supported")
 	ErrStorageUploadFail = errors.New("failed to store object")
+	ErrObjectNotFound    = errors.New("storage object not found")
 )
 
 type Store interface {
 	Put(ctx context.Context, key, contentType string, data []byte) (publicURL string, err error)
+	Get(ctx context.Context, key string) ([]byte, error)
 	Delete(ctx context.Context, key string) error
 }
 

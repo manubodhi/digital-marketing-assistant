@@ -1,5 +1,10 @@
 {
   "integrations": {
+    "ai": {
+      "mode": "disabled",
+      "provider": "gemini",
+      "videoMode": "disabled"
+    },
     "oauth": {
       "google": {
         "mode": "disabled"

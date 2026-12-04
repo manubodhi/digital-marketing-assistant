@@ -25,6 +25,7 @@ var (
 	ErrIncompleteProviderConfig = errors.New("live OAuth provider requires clientId, clientSecret, and redirectUrl")
 	ErrInsecureRedirectURL      = errors.New("live OAuth redirectUrl must use https:// outside development")
 	ErrInvalidStorageConfig     = errors.New("invalid storage configuration")
+	ErrInvalidAIConfig          = errors.New("invalid AI integration configuration")
 )
 
 type IntegrationMode string
@@ -64,9 +65,23 @@ type OAuthProviderConfig struct {
 	UserInfoURL  string          `json:"userInfoUrl,omitempty"`
 }
 
+type AIConfig struct {
+	Mode             IntegrationMode `json:"mode"` // disabled | mock | live
+	Provider         string          `json:"provider"` // mock | gemini | ideogram
+	CopyModel        string          `json:"copyModel"`
+	ImageModel       string          `json:"imageModel"`
+	VideoMode        string          `json:"videoMode"` // mock | disabled | ffmpeg
+	FFmpegPath       string          `json:"ffmpegPath,omitempty"`
+	GeminiEndpoint   string          `json:"geminiEndpoint,omitempty"`
+	IdeogramEndpoint string          `json:"ideogramEndpoint,omitempty"`
+	GeminiAPIKey     string          `json:"-"` // Strictly loaded from environment / .env
+	IdeogramAPIKey   string          `json:"-"` // Strictly loaded from environment / .env
+}
+
 type IntegrationsConfig struct {
 	Mailer  MailerConfig                   `json:"mailer"`
 	Storage StorageConfig                  `json:"storage"`
+	AI      AIConfig                       `json:"ai"`
 	OAuth   map[string]OAuthProviderConfig `json:"oauth"`
 }
 
@@ -197,6 +212,35 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("%w: unsupported storage mode %q", ErrInvalidStorageConfig, c.Integrations.Storage.Mode)
 	}
 
+	aiCfg := c.Integrations.AI
+	switch aiCfg.Mode {
+	case ModeDisabled, ModeMock, ModeLive:
+	default:
+		return fmt.Errorf("%w: ai mode=%q", ErrInvalidIntegrationMode, aiCfg.Mode)
+	}
+	if aiCfg.Mode == ModeMock && c.Environment == "production" {
+		return fmt.Errorf("%w: ai", ErrMockProviderInProd)
+	}
+	switch aiCfg.Provider {
+	case "mock", "gemini", "ideogram":
+	default:
+		return fmt.Errorf("%w: unsupported provider %q", ErrInvalidAIConfig, aiCfg.Provider)
+	}
+	if aiCfg.Mode == ModeLive {
+		switch aiCfg.Provider {
+		case "gemini":
+			if strings.TrimSpace(aiCfg.GeminiAPIKey) == "" {
+				return fmt.Errorf("%w: live gemini provider requires AI_GEMINI_API_KEY", ErrInvalidAIConfig)
+			}
+		case "ideogram":
+			if strings.TrimSpace(aiCfg.IdeogramAPIKey) == "" {
+				return fmt.Errorf("%w: live ideogram provider requires AI_IDEOGRAM_API_KEY", ErrInvalidAIConfig)
+			}
+		case "mock":
+			return fmt.Errorf("%w: live ai mode cannot use mock provider", ErrInvalidAIConfig)
+		}
+	}
+
 	return nil
 }
 
@@ -214,11 +258,13 @@ func (c *Config) RedactedSummary() string {
 	}
 
 	return fmt.Sprintf(
-		"env=%s port=%s mailer=%s storage=%s oauth=[%s]",
+		"env=%s port=%s mailer=%s storage=%s ai=%s:%s oauth=[%s]",
 		c.Environment,
 		c.Port,
 		c.Integrations.Mailer.Mode,
 		c.Integrations.Storage.Mode,
+		c.Integrations.AI.Provider,
+		c.Integrations.AI.Mode,
 		strings.Join(oauthStates, ","),
 	)
 }
@@ -227,6 +273,15 @@ func defaultConfig(env string) *Config {
 	defaultOAuthMode := ModeDisabled
 	if env == "development" {
 		defaultOAuthMode = ModeMock
+	}
+
+	defaultAIMode := ModeDisabled
+	defaultAIProvider := "gemini"
+	defaultVideoMode := "disabled"
+	if env == "development" {
+		defaultAIMode = ModeMock
+		defaultAIProvider = "mock"
+		defaultVideoMode = "mock"
 	}
 
 	return &Config{
@@ -247,6 +302,16 @@ func defaultConfig(env string) *Config {
 				PublicBaseURL:  "http://localhost:8080/uploads",
 				MaxUploadBytes: 5 * 1024 * 1024,
 				S3Region:       "us-east-1",
+			},
+			AI: AIConfig{
+				Mode:             defaultAIMode,
+				Provider:         defaultAIProvider,
+				CopyModel:        "gemini-2.5-flash",
+				ImageModel:       "imagen-3.0-generate-002",
+				VideoMode:        defaultVideoMode,
+				FFmpegPath:       "ffmpeg",
+				GeminiEndpoint:   "https://generativelanguage.googleapis.com",
+				IdeogramEndpoint: "https://api.ideogram.ai",
 			},
 			OAuth: map[string]OAuthProviderConfig{
 				"google": {
@@ -341,6 +406,37 @@ func applyEnvOverrides(cfg *Config, getEnv func(string) string) {
 		cfg.Integrations.Storage.S3SecretKey = secretKey
 	}
 
+	if aiMode := strings.TrimSpace(strings.ToLower(getEnv("AI_MODE"))); aiMode != "" {
+		cfg.Integrations.AI.Mode = IntegrationMode(aiMode)
+	}
+	if aiProvider := strings.TrimSpace(strings.ToLower(getEnv("AI_PROVIDER"))); aiProvider != "" {
+		cfg.Integrations.AI.Provider = aiProvider
+	}
+	if copyModel := strings.TrimSpace(getEnv("AI_COPY_MODEL")); copyModel != "" {
+		cfg.Integrations.AI.CopyModel = copyModel
+	}
+	if imageModel := strings.TrimSpace(getEnv("AI_IMAGE_MODEL")); imageModel != "" {
+		cfg.Integrations.AI.ImageModel = imageModel
+	}
+	if videoMode := strings.TrimSpace(strings.ToLower(getEnv("AI_VIDEO_MODE"))); videoMode != "" {
+		cfg.Integrations.AI.VideoMode = videoMode
+	}
+	if ffmpegPath := strings.TrimSpace(getEnv("AI_FFMPEG_PATH")); ffmpegPath != "" {
+		cfg.Integrations.AI.FFmpegPath = ffmpegPath
+	}
+	if geminiEndpoint := strings.TrimRight(strings.TrimSpace(getEnv("AI_GEMINI_ENDPOINT")), "/"); geminiEndpoint != "" {
+		cfg.Integrations.AI.GeminiEndpoint = geminiEndpoint
+	}
+	if ideogramEndpoint := strings.TrimRight(strings.TrimSpace(getEnv("AI_IDEOGRAM_ENDPOINT")), "/"); ideogramEndpoint != "" {
+		cfg.Integrations.AI.IdeogramEndpoint = ideogramEndpoint
+	}
+	if geminiKey := strings.TrimSpace(getEnv("AI_GEMINI_API_KEY")); geminiKey != "" {
+		cfg.Integrations.AI.GeminiAPIKey = geminiKey
+	}
+	if ideogramKey := strings.TrimSpace(getEnv("AI_IDEOGRAM_API_KEY")); ideogramKey != "" {
+		cfg.Integrations.AI.IdeogramAPIKey = ideogramKey
+	}
+
 	for name, provider := range cfg.Integrations.OAuth {
 		prefix := "OAUTH_" + strings.ToUpper(name) + "_"
 		if mode := strings.TrimSpace(strings.ToLower(getEnv(prefix + "MODE"))); mode != "" {
@@ -403,6 +499,7 @@ func applyJSONLayer(cfg *Config, path string) error {
 	type rawIntegrations struct {
 		Mailer  *MailerConfig                  `json:"mailer"`
 		Storage *StorageConfig                 `json:"storage"`
+		AI      *AIConfig                      `json:"ai"`
 		OAuth   map[string]OAuthProviderConfig `json:"oauth"`
 	}
 	type rawConfig struct {
@@ -457,6 +554,33 @@ func applyJSONLayer(cfg *Config, path string) error {
 			}
 			if strings.TrimSpace(s.S3Region) != "" {
 				cfg.Integrations.Storage.S3Region = strings.TrimSpace(s.S3Region)
+			}
+		}
+		if parsed.Integrations.AI != nil {
+			a := parsed.Integrations.AI
+			if a.Mode != "" {
+				cfg.Integrations.AI.Mode = IntegrationMode(strings.TrimSpace(strings.ToLower(string(a.Mode))))
+			}
+			if strings.TrimSpace(a.Provider) != "" {
+				cfg.Integrations.AI.Provider = strings.TrimSpace(strings.ToLower(a.Provider))
+			}
+			if strings.TrimSpace(a.CopyModel) != "" {
+				cfg.Integrations.AI.CopyModel = strings.TrimSpace(a.CopyModel)
+			}
+			if strings.TrimSpace(a.ImageModel) != "" {
+				cfg.Integrations.AI.ImageModel = strings.TrimSpace(a.ImageModel)
+			}
+			if strings.TrimSpace(a.VideoMode) != "" {
+				cfg.Integrations.AI.VideoMode = strings.TrimSpace(strings.ToLower(a.VideoMode))
+			}
+			if strings.TrimSpace(a.FFmpegPath) != "" {
+				cfg.Integrations.AI.FFmpegPath = strings.TrimSpace(a.FFmpegPath)
+			}
+			if strings.TrimSpace(a.GeminiEndpoint) != "" {
+				cfg.Integrations.AI.GeminiEndpoint = strings.TrimRight(strings.TrimSpace(a.GeminiEndpoint), "/")
+			}
+			if strings.TrimSpace(a.IdeogramEndpoint) != "" {
+				cfg.Integrations.AI.IdeogramEndpoint = strings.TrimRight(strings.TrimSpace(a.IdeogramEndpoint), "/")
 			}
 		}
 		for k, override := range parsed.Integrations.OAuth {

@@ -55,6 +55,21 @@ func (s *LocalStore) Put(_ context.Context, key, _ string, data []byte) (string,
 	return s.publicBaseURL + "/" + cleanKey, nil
 }
 
+func (s *LocalStore) Get(_ context.Context, key string) ([]byte, error) {
+	_, target, err := s.resolveSafePath(key)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, ErrObjectNotFound
+		}
+		return nil, err
+	}
+	return data, nil
+}
+
 func (s *LocalStore) Delete(_ context.Context, key string) error {
 	_, target, err := s.resolveSafePath(key)
 	if err != nil {

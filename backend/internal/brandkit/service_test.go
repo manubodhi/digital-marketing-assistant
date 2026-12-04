@@ -25,6 +25,10 @@ func (m *mockStore) Put(_ context.Context, key, contentType string, _ []byte) (s
 	return "https://cdn.example.com/" + key, nil
 }
 
+func (m *mockStore) Get(_ context.Context, _ string) ([]byte, error) {
+	return nil, storage.ErrObjectNotFound
+}
+
 func (m *mockStore) Delete(_ context.Context, _ string) error {
 	return nil
 }
