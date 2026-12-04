@@ -2048,6 +2048,148 @@ paths:
                   success:
                     type: boolean
 
+  /workspaces/{workspaceId}/analytics/overview:
+    get:
+      summary: Get Unified Analytics Overview & AI Recommendations
+      tags:
+        - Analytics
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: days
+          in: query
+          schema:
+            type: integer
+        - name: channel
+          in: query
+          schema:
+            type: string
+            enum: [meta, google, whatsapp, organic, leads]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsOverviewResponse"
+
+  /workspaces/{workspaceId}/analytics/sync:
+    post:
+      summary: Sync Workspace Metrics & Run AI Optimizer (Owner/Admin)
+      tags:
+        - Analytics
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      recommendationsCreated:
+                        type: integer
+
+  /workspaces/{workspaceId}/analytics/export:
+    get:
+      summary: Export Analytics Report as CSV
+      tags:
+        - Analytics
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: days
+          in: query
+          schema:
+            type: integer
+        - name: channel
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            text/csv:
+              schema:
+                type: string
+
+  /workspaces/{workspaceId}/analytics/recommendations/{recommendationId}/approve:
+    post:
+      summary: Approve AI Optimizer Recommendation (Owner/Admin)
+      tags:
+        - Analytics
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: recommendationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIRecommendationResponse"
+
+  /workspaces/{workspaceId}/analytics/recommendations/{recommendationId}/dismiss:
+    post:
+      summary: Dismiss AI Optimizer Recommendation (Owner/Admin)
+      tags:
+        - Analytics
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: recommendationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIRecommendationResponse"
+
 components:
   securitySchemes:
     BearerAuth:
@@ -3512,3 +3654,170 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SEOArticleDTO"
+
+    OverviewKPIsDTO:
+      type: object
+      required:
+        - totalSpend
+        - impressions
+        - clicks
+        - ctr
+        - leadsCount
+        - cpl
+        - conversions
+        - revenue
+        - roas
+        - engagement
+        - activeCampaigns
+        - scheduledPosts
+        - totalCrmLeads
+      properties:
+        totalSpend:
+          type: number
+        impressions:
+          type: integer
+        clicks:
+          type: integer
+        ctr:
+          type: number
+        leadsCount:
+          type: integer
+        cpl:
+          type: number
+        conversions:
+          type: integer
+        revenue:
+          type: number
+        roas:
+          type: number
+        engagement:
+          type: integer
+        activeCampaigns:
+          type: integer
+        scheduledPosts:
+          type: integer
+        totalCrmLeads:
+          type: integer
+
+    DailyMetricDTO:
+      type: object
+      required: [date, channel, spend, impressions, clicks, leadsCount, conversions, revenue, engagement]
+      properties:
+        date:
+          type: string
+        channel:
+          type: string
+        spend:
+          type: number
+        impressions:
+          type: integer
+        clicks:
+          type: integer
+        leadsCount:
+          type: integer
+        conversions:
+          type: integer
+        revenue:
+          type: number
+        engagement:
+          type: integer
+
+    ChannelBreakdownDTO:
+      type: object
+      required: [channel, spend, impressions, clicks, ctr, leadsCount, cpl, revenue, roas, engagement]
+      properties:
+        channel:
+          type: string
+        spend:
+          type: number
+        impressions:
+          type: integer
+        clicks:
+          type: integer
+        ctr:
+          type: number
+        leadsCount:
+          type: integer
+        cpl:
+          type: number
+        revenue:
+          type: number
+        roas:
+          type: number
+        engagement:
+          type: integer
+
+    AIRecommendationDTO:
+      type: object
+      required: [id, workspaceId, category, severity, title, rationale, suggestedAction, autoApplyRule, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        campaignId:
+          type: string
+          format: uuid
+        category:
+          type: string
+        severity:
+          type: string
+          enum: [low, medium, high]
+        title:
+          type: string
+        rationale:
+          type: string
+        suggestedAction:
+          type: string
+        autoApplyRule:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, dismissed, applied]
+        createdAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: string
+          format: date-time
+
+    AnalyticsOverviewDTO:
+      type: object
+      required: [days, kpis, dailySeries, channelSummary, recommendations]
+      properties:
+        days:
+          type: integer
+        channel:
+          type: string
+        kpis:
+          $ref: "#/components/schemas/OverviewKPIsDTO"
+        dailySeries:
+          type: array
+          items:
+            $ref: "#/components/schemas/DailyMetricDTO"
+        channelSummary:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChannelBreakdownDTO"
+        recommendations:
+          type: array
+          items:
+            $ref: "#/components/schemas/AIRecommendationDTO"
+
+    AnalyticsOverviewResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/AnalyticsOverviewDTO"
+
+    AIRecommendationResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/AIRecommendationDTO"
