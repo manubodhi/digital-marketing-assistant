@@ -51,6 +51,12 @@ export type CreateLeadRequest = components['schemas']['CreateLeadRequest'];
 export type UpdateLeadRequest = components['schemas']['UpdateLeadRequest'];
 export type SendWhatsAppRequest = components['schemas']['SendWhatsAppRequest'];
 export type UpsertWhatsAppAutoReplyRequest = components['schemas']['UpsertWhatsAppAutoReplyRequest'];
+export type SEOKeywordDTO = components['schemas']['SEOKeywordDTO'];
+export type SEOChecklistItemDTO = components['schemas']['SEOChecklistItemDTO'];
+export type SEOArticleDTO = components['schemas']['SEOArticleDTO'];
+export type ScoutKeywordsRequest = components['schemas']['ScoutKeywordsRequest'];
+export type GenerateSEOArticleRequest = components['schemas']['GenerateSEOArticleRequest'];
+export type UpdateSEOArticleRequest = components['schemas']['UpdateSEOArticleRequest'];
 export type UpdateScheduleRequest = components['schemas']['UpdateScheduleRequest'];
 export type CampaignTargetingDTO = components['schemas']['CampaignTargetingDTO'];
 export type CampaignDTO = components['schemas']['CampaignDTO'];
@@ -878,6 +884,101 @@ export class APIClient {
 					'X-Workspace-ID': workspaceId
 				},
 				body: JSON.stringify(body)
+			}
+		);
+	}
+
+	async listSEOKeywords(workspaceId: string): Promise<SEOKeywordDTO[]> {
+		return this.request<SEOKeywordDTO[]>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/seo/keywords`,
+			{
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async scoutSEOKeywords(
+		workspaceId: string,
+		body: ScoutKeywordsRequest
+	): Promise<SEOKeywordDTO[]> {
+		return this.request<SEOKeywordDTO[]>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/seo/keywords/scout`,
+			{
+				method: 'POST',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				},
+				body: JSON.stringify(body)
+			}
+		);
+	}
+
+	async deleteSEOKeyword(workspaceId: string, keywordId: string): Promise<MessageData> {
+		return this.request<MessageData>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/seo/keywords/${encodeURIComponent(keywordId)}`,
+			{
+				method: 'DELETE',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async listSEOArticles(workspaceId: string): Promise<SEOArticleDTO[]> {
+		return this.request<SEOArticleDTO[]>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/seo/articles`,
+			{
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async generateSEOArticle(
+		workspaceId: string,
+		body: GenerateSEOArticleRequest
+	): Promise<SEOArticleDTO> {
+		return this.request<SEOArticleDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/seo/articles/generate`,
+			{
+				method: 'POST',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				},
+				body: JSON.stringify(body)
+			}
+		);
+	}
+
+	async updateSEOArticle(
+		workspaceId: string,
+		articleId: string,
+		body: UpdateSEOArticleRequest
+	): Promise<SEOArticleDTO> {
+		return this.request<SEOArticleDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/seo/articles/${encodeURIComponent(articleId)}`,
+			{
+				method: 'PUT',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				},
+				body: JSON.stringify(body)
+			}
+		);
+	}
+
+	async deleteSEOArticle(workspaceId: string, articleId: string): Promise<MessageData> {
+		return this.request<MessageData>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/seo/articles/${encodeURIComponent(articleId)}`,
+			{
+				method: 'DELETE',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
 			}
 		);
 	}

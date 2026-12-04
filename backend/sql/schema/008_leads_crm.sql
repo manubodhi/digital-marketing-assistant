@@ -1,5 +1,5 @@
 -- Milestone 8: Lead Generation Webhooks & WhatsApp CRM
-CREATE TABLE leads (
+CREATE TABLE IF NOT EXISTS leads (
     id UUID PRIMARY KEY,
     workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     campaign_id UUID REFERENCES campaigns(id) ON DELETE SET NULL,
@@ -15,13 +15,13 @@ CREATE TABLE leads (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_leads_workspace_created ON leads (workspace_id, created_at DESC);
-CREATE INDEX idx_leads_workspace_status ON leads (workspace_id, status);
-CREATE UNIQUE INDEX idx_leads_workspace_source_ext
+CREATE INDEX IF NOT EXISTS idx_leads_workspace_created ON leads (workspace_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_leads_workspace_status ON leads (workspace_id, status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_workspace_source_ext
     ON leads (workspace_id, source, external_lead_id)
     WHERE external_lead_id <> '';
 
-CREATE TABLE lead_activities (
+CREATE TABLE IF NOT EXISTS lead_activities (
     id UUID PRIMARY KEY,
     lead_id UUID NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
     workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -31,9 +31,9 @@ CREATE TABLE lead_activities (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_lead_activities_lead ON lead_activities (lead_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_lead_activities_lead ON lead_activities (lead_id, created_at DESC);
 
-CREATE TABLE whatsapp_auto_replies (
+CREATE TABLE IF NOT EXISTS whatsapp_auto_replies (
     id UUID PRIMARY KEY,
     workspace_id UUID NOT NULL UNIQUE REFERENCES workspaces(id) ON DELETE CASCADE,
     is_enabled BOOLEAN NOT NULL DEFAULT FALSE,
@@ -44,7 +44,7 @@ CREATE TABLE whatsapp_auto_replies (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE webhook_events (
+CREATE TABLE IF NOT EXISTS webhook_events (
     id UUID PRIMARY KEY,
     workspace_id UUID REFERENCES workspaces(id) ON DELETE SET NULL,
     provider VARCHAR(50) NOT NULL,
@@ -57,6 +57,6 @@ CREATE TABLE webhook_events (
     processed_at TIMESTAMPTZ
 );
 
-CREATE UNIQUE INDEX idx_webhook_events_provider_ext
+CREATE UNIQUE INDEX IF NOT EXISTS idx_webhook_events_provider_ext
     ON webhook_events (provider, external_event_id)
     WHERE external_event_id <> '';

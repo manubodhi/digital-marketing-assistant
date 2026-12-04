@@ -31,6 +31,7 @@ import (
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/storage"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/token"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/scheduler"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/seo"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/workspace"
 )
 
@@ -138,6 +139,10 @@ func main() {
 	)
 	leadsHandler := leads.NewHandler(leadsService)
 
+	seoRepo := seo.NewRepository(pool)
+	seoService := seo.NewService(seoRepo, brandKitRepo, aiGenerator)
+	seoHandler := seo.NewHandler(seoService)
+
 	// 5. HTTP Router
 	r := chi.NewRouter()
 
@@ -244,6 +249,9 @@ func main() {
 					r.Get("/leads/export", leadsHandler.ExportCSV)
 					r.Get("/leads/{leadId}", leadsHandler.GetDetail)
 					r.Get("/whatsapp/auto-reply", leadsHandler.GetAutoReply)
+					r.Get("/seo/keywords", seoHandler.ListKeywords)
+					r.Get("/seo/articles", seoHandler.ListArticles)
+					r.Get("/seo/articles/{articleId}", seoHandler.GetArticle)
 
 					r.Group(func(r chi.Router) {
 						r.Use(middleware.RequireRoles("owner", "admin"))
@@ -266,6 +274,11 @@ func main() {
 						r.Delete("/leads/{leadId}", leadsHandler.Delete)
 						r.Post("/leads/{leadId}/whatsapp", leadsHandler.SendWhatsApp)
 						r.Put("/whatsapp/auto-reply", leadsHandler.UpsertAutoReply)
+						r.Post("/seo/keywords/scout", seoHandler.ScoutKeywords)
+						r.Delete("/seo/keywords/{keywordId}", seoHandler.DeleteKeyword)
+						r.Post("/seo/articles/generate", seoHandler.GenerateArticle)
+						r.Put("/seo/articles/{articleId}", seoHandler.UpdateArticle)
+						r.Delete("/seo/articles/{articleId}", seoHandler.DeleteArticle)
 						r.Get("/invitations", workspaceHandler.ListInvitations)
 						r.Post("/invitations", workspaceHandler.CreateInvitation)
 						r.Delete("/invitations/{invitationId}", workspaceHandler.RevokeInvitation)

@@ -121,10 +121,10 @@ flowchart LR
 
 ---
 
-### Milestone 9: SEO Optimization Suite
-- [ ] **TASK-9.1**: Add migration `006_seo_suite.sql` (`seo_keywords`, `seo_articles`).
-- [ ] **TASK-9.2**: Implement `backend/internal/seo` domain: Keyword Scout, AI Blog/Article Generator (brand-voice aligned), and On-Page SEO Checklist & Scorer.
-- [ ] **TASK-9.3**: Build SEO Studio UI (`routes/(dashboard)/[workspaceId]/seo/+page.svelte`, `seo.svelte.ts`) + unit & Playwright E2E tests.
+### Milestone 9: SEO Optimization Suite (COMPLETE)
+- [x] **TASK-9.1**: Add migration `009_seo_suite.sql` (`seo_keywords`, `seo_articles`).
+- [x] **TASK-9.2**: Implement `backend/internal/seo` domain: Keyword Scout, AI Blog/Article Generator (brand-voice aligned), and On-Page SEO Checklist & Scorer.
+- [x] **TASK-9.3**: Build SEO Studio UI (`routes/(dashboard)/[workspaceId]/seo/+page.svelte`, `seo.svelte.ts`) + unit & Playwright E2E tests.
 
 ---
 
