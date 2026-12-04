@@ -144,7 +144,7 @@
 		<div class="space-y-1">
 			<h1 class="text-2xl font-semibold tracking-tight text-foreground">Social Content Calendar</h1>
 			<p class="text-sm text-muted-foreground">
-				Schedule festival posters, daily posts, and Reels across connected accounts with automated retry backoff.
+				Schedule festival posters, daily posts, and Reels across connected accounts with automatic retries if a network is temporarily unavailable.
 			</p>
 		</div>
 
@@ -201,6 +201,7 @@
 				<Select
 					id="schedule-creative-select"
 					label="Creative Asset"
+					helpText="Pick a finished poster or Reel from Creative Studio to publish."
 					bind:value={selectedCreativeId}
 					options={creativeOptions}
 					disabled={calendarStore.isMutating}
@@ -210,6 +211,7 @@
 					id="schedule-datetime-input"
 					type="datetime-local"
 					label="Publish Date & Time"
+					helpText="Date and local time when the post should automatically publish."
 					bind:value={scheduledDateTime}
 					required
 					disabled={calendarStore.isMutating}
@@ -220,6 +222,7 @@
 				<Input
 					id="schedule-caption-input"
 					label="Caption Override (optional)"
+					helpText="Customize the post caption for this schedule without changing the original creative."
 					placeholder="Leave blank to use generated Creative Studio caption"
 					bind:value={captionOverride}
 					disabled={calendarStore.isMutating}

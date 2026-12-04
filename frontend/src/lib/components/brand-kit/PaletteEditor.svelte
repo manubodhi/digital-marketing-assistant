@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { BrandKitColors } from '$lib/api/client';
+	import HelpTip from '$lib/components/ui/HelpTip.svelte';
 
 	interface Props {
 		colors?: BrandKitColors;
@@ -46,8 +47,9 @@
 >
 	<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
 		<div>
-			<h2 id="palette-editor-heading" class="text-base font-semibold text-foreground">
-				Color Palette
+			<h2 id="palette-editor-heading" class="text-base font-semibold text-foreground inline-flex items-center gap-1.5">
+				<span>Color Palette</span>
+				<HelpTip label="Help for Color Palette" text="Pick colors with the square swatches or paste a 6-digit web color code (like #6366f1). AI posters and Reels automatically use these 3 brand colors." />
 			</h2>
 			<p class="text-xs text-muted-foreground mt-0.5">
 				Define the 3 core brand hex colors used across AI-generated templates.

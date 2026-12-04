@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { UpsertWorkspaceAIConfigRequest, WorkspaceAIConfigDTO } from '$lib/api/client';
 	import Button from '$lib/components/ui/Button.svelte';
+	import HelpTip from '$lib/components/ui/HelpTip.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
 	import Select from '$lib/components/ui/Select.svelte';
 	import { ChevronDown, KeyRound, ShieldCheck, Trash2 } from 'lucide-svelte';
@@ -76,7 +77,10 @@
 			<KeyRound class="w-4 h-4 text-primary shrink-0" />
 			<div class="min-w-0">
 				<div class="flex flex-wrap items-center gap-2">
-					<span class="text-xs font-semibold text-foreground">AI Engine Configuration</span>
+					<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+						<span>AI Engine Configuration</span>
+						<HelpTip label="Help for AI Engine Configuration" text="Bring Your Own Key (BYOK): connect your own Google Gemini or Ideogram API key so this workspace uses your provider quota directly. Leave model fields blank for defaults." />
+					</span>
 					{#if config?.mode === 'byok'}
 						<span
 							class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"

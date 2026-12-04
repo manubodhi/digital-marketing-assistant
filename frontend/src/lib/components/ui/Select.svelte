@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Check, ChevronDown } from 'lucide-svelte';
+	import HelpTip from './HelpTip.svelte';
 
 	export interface SelectOption {
 		value: string;
@@ -9,6 +10,7 @@
 	interface Props {
 		id?: string;
 		label?: string;
+		helpText?: string;
 		ariaLabel?: string;
 		value?: string;
 		options: SelectOption[];
@@ -22,6 +24,7 @@
 	let {
 		id,
 		label,
+		helpText,
 		ariaLabel,
 		value = $bindable(''),
 		options,
@@ -136,9 +139,14 @@
 
 <div class="flex flex-col space-y-1.5 {size === 'md' ? 'w-full' : ''} text-left">
 	{#if label}
-		<label for={triggerId} class="text-xs font-medium text-foreground">
-			{label}
-		</label>
+		<div class="flex items-center gap-1.5">
+			<label for={triggerId} class="text-xs font-medium text-foreground">
+				{label}
+			</label>
+			{#if helpText}
+				<HelpTip label={`Help for ${label}`} text={helpText} />
+			{/if}
+		</div>
 	{/if}
 
 	<div bind:this={containerEl} class="relative {size === 'md' ? 'w-full' : 'inline-block'}">

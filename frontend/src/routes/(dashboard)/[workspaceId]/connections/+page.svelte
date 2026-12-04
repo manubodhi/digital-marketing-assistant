@@ -301,6 +301,7 @@
 							<Input
 								id={`connect-id-${platform.id}`}
 								label={platform.accountIdLabel}
+								helpText="Find this in your platform's Business Settings (e.g., Meta Page ID, IG Business ID, Google Ads 10-digit Customer ID, or WhatsApp Phone Number ID)."
 								placeholder={platform.placeholderId}
 								bind:value={accountId}
 								required
@@ -308,6 +309,7 @@
 							<Input
 								id={`connect-name-${platform.id}`}
 								label="Account / Page Display Name"
+								helpText="A friendly label to identify this account in Campaigns and Calendar."
 								placeholder="e.g. Acme Studio Official"
 								bind:value={accountName}
 								required
@@ -316,6 +318,7 @@
 								id={`connect-token-${platform.id}`}
 								type="password"
 								label="Access Token (encrypted at rest)"
+								helpText="Your API access token from Meta/Google Developer Portal. Encrypted with AES-256-GCM before saving."
 								placeholder="Paste long-lived platform token"
 								bind:value={accessToken}
 								required
@@ -325,6 +328,7 @@
 									id={`connect-expiry-${platform.id}`}
 									type="number"
 									label="Token Validity (days)"
+									helpText="How many days until this token expires (Meta user tokens typically last 60 days; system user tokens last longer)."
 									bind:value={expiresInDays}
 								/>
 								<Button type="submit" variant="primary" size="md" loading={connectionsStore.isMutating}>

@@ -1,8 +1,11 @@
 <script lang="ts">
+	import HelpTip from './HelpTip.svelte';
+
 	interface Props {
 		id?: string;
 		type?: string;
 		label?: string;
+		helpText?: string;
 		placeholder?: string;
 		value?: string;
 		error?: string;
@@ -15,6 +18,7 @@
 		id,
 		type = 'text',
 		label,
+		helpText,
 		placeholder,
 		value = $bindable(''),
 		error,
@@ -29,10 +33,15 @@
 
 <div class="flex flex-col space-y-1.5 w-full text-left">
 	{#if label}
-		<label for={inputId} class="text-xs font-medium text-foreground">
-			{label}
-			{#if required}<span class="text-destructive">*</span>{/if}
-		</label>
+		<div class="flex items-center gap-1.5">
+			<label for={inputId} class="text-xs font-medium text-foreground">
+				{label}
+				{#if required}<span class="text-destructive">*</span>{/if}
+			</label>
+			{#if helpText}
+				<HelpTip label={`Help for ${label}`} text={helpText} />
+			{/if}
+		</div>
 	{/if}
 
 	<input

@@ -2,6 +2,7 @@
 	import { page } from '$app/stores';
 	import Button from '$lib/components/ui/Button.svelte';
 	import EmptyState from '$lib/components/ui/EmptyState.svelte';
+	import HelpTip from '$lib/components/ui/HelpTip.svelte';
 	import Skeleton from '$lib/components/ui/Skeleton.svelte';
 	import { seoStore } from '$lib/stores/seo.svelte';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
@@ -137,6 +138,7 @@
 			<div class="flex items-center gap-2">
 				<Search class="w-4 h-4 text-primary" />
 				<h2 class="text-base font-semibold text-foreground">Keyword Scout</h2>
+				<HelpTip label="Help for Keyword Scout" text="Enter a broad topic to discover search phrases your customers use. 'Vol' is estimated monthly searches; 'KD' (Keyword Difficulty 0-100) shows how hard it is to rank—lower is easier." />
 			</div>
 
 			<form onsubmit={handleScout} class="flex gap-2">
@@ -314,8 +316,9 @@
 					</div>
 
 					<div>
-						<label for="edit-title" class="block text-xs font-medium text-muted-foreground mb-1">
-							SEO Title
+						<label for="edit-title" class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1">
+							<span>SEO Title</span>
+							<HelpTip label="Help for SEO Title" text="The clickable headline shown in Google search results. Aim for 30-60 characters and include your target keyword." />
 						</label>
 						<input
 							id="edit-title"
@@ -328,8 +331,9 @@
 
 					<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
 						<div>
-							<label for="edit-slug" class="block text-xs font-medium text-muted-foreground mb-1">
-								URL Slug
+							<label for="edit-slug" class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1">
+								<span>URL Slug</span>
+								<HelpTip label="Help for URL Slug" text="The web address ending for this post (e.g. yoursite.com/blog/your-slug). Keep it short and include your target keyword." />
 							</label>
 							<input
 								id="edit-slug"
@@ -339,8 +343,9 @@
 							/>
 						</div>
 						<div>
-							<label for="edit-kw" class="block text-xs font-medium text-muted-foreground mb-1">
-								Target Keyword
+							<label for="edit-kw" class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1">
+								<span>Target Keyword</span>
+								<HelpTip label="Help for Target Keyword" text="The main search phrase you want this article to rank for on Google." />
 							</label>
 							<input
 								id="edit-kw"
@@ -353,8 +358,9 @@
 					</div>
 
 					<div>
-						<label for="edit-meta" class="block text-xs font-medium text-muted-foreground mb-1">
-							Meta Description
+						<label for="edit-meta" class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1">
+							<span>Meta Description</span>
+							<HelpTip label="Help for Meta Description" text="The 1-2 sentence summary shown below your title in Google results. Aim for 120-160 characters." />
 						</label>
 						<textarea
 							id="edit-meta"
@@ -365,8 +371,9 @@
 					</div>
 
 					<div>
-						<label for="edit-md" class="block text-xs font-medium text-muted-foreground mb-1">
-							Markdown Content
+						<label for="edit-md" class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1">
+							<span>Markdown Content</span>
+							<HelpTip label="Help for Markdown Content" text="Plain-text formatting: start headings with ##, wrap **bold** in double asterisks, and aim for 300+ words." />
 						</label>
 						<textarea
 							id="edit-md"

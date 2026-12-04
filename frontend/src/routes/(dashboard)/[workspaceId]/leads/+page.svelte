@@ -2,6 +2,7 @@
 	import { page } from '$app/stores';
 	import Button from '$lib/components/ui/Button.svelte';
 	import EmptyState from '$lib/components/ui/EmptyState.svelte';
+	import HelpTip from '$lib/components/ui/HelpTip.svelte';
 	import Skeleton from '$lib/components/ui/Skeleton.svelte';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import {
@@ -257,8 +258,9 @@
 				</label>
 
 				<div>
-					<label for="ar-trigger" class="block text-xs font-medium text-muted-foreground mb-1">
-						Trigger Source
+					<label for="ar-trigger" class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1">
+						<span>Trigger Source</span>
+						<HelpTip label="Help for Trigger Source" text="Choose which lead sources trigger an automatic WhatsApp greeting—for example, only Meta Instant Lead Forms or all new leads." />
 					</label>
 					<select
 						id="ar-trigger"
@@ -273,8 +275,9 @@
 				</div>
 
 				<div class="md:col-span-2">
-					<label for="ar-template" class="block text-xs font-medium text-muted-foreground mb-1">
-						Greeting Template (supports <code>{'{{name}}'}</code>)
+					<label for="ar-template" class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1">
+						<span>Greeting Template (supports <code>{'{{name}}'}</code>)</span>
+						<HelpTip label="Help for Greeting Template" text="Sent automatically via WhatsApp when a new lead arrives. Use {{name}} to insert the lead's name automatically." />
 					</label>
 					<textarea
 						id="ar-template"
@@ -285,8 +288,9 @@
 				</div>
 
 				<div class="md:col-span-2">
-					<label for="ar-notify" class="block text-xs font-medium text-muted-foreground mb-1">
-						Sales Notification Phone (optional, E.164 format e.g. +15551234567)
+					<label for="ar-notify" class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-1">
+						<span>Sales Notification Phone (optional, E.164 format e.g. +15551234567)</span>
+						<HelpTip label="Help for Sales Notification Phone" text="Your team's WhatsApp number to receive instant lead alerts. E.164 format means starting with + and your country code, with no spaces or dashes." />
 					</label>
 					<input
 						id="ar-notify"

@@ -217,6 +217,7 @@
 				<Select
 					id="campaign-objective-select"
 					label="Objective"
+					helpText="What you want the ad to achieve: Traffic (website clicks), Lead Gen (instant forms), Search / Performance Max (Google AI across Search, YouTube & Maps), or Click-to-WhatsApp."
 					bind:value={objective}
 					options={objectiveOptions}
 					disabled={campaignsStore.isMutating}
@@ -226,6 +227,7 @@
 					id="campaign-budget-input"
 					type="number"
 					label="Daily Budget (USD)"
+					helpText="Maximum average amount you are willing to spend per day on this campaign."
 					bind:value={dailyBudget}
 					required
 					disabled={campaignsStore.isMutating}
@@ -236,6 +238,7 @@
 				<Select
 					id="campaign-creative-select"
 					label="Ad Creative (optional)"
+					helpText="Link a poster or Reel from Creative Studio to use as the visual for this ad."
 					bind:value={creativeId}
 					options={creativeOptions}
 					disabled={campaignsStore.isMutating}
@@ -244,6 +247,7 @@
 				<Input
 					id="campaign-locations-input"
 					label="Target Locations"
+					helpText="Countries, states, or cities where your ads should appear, separated by commas."
 					placeholder="United States, India"
 					bind:value={locationsText}
 					disabled={campaignsStore.isMutating}
@@ -254,6 +258,7 @@
 						id="campaign-age-min"
 						type="number"
 						label="Min Age"
+						helpText="Minimum age of your target audience (18+)."
 						bind:value={ageMin}
 						disabled={campaignsStore.isMutating}
 					/>
@@ -261,6 +266,7 @@
 						id="campaign-age-max"
 						type="number"
 						label="Max Age"
+						helpText="Maximum age of your target audience."
 						bind:value={ageMax}
 						disabled={campaignsStore.isMutating}
 					/>
@@ -271,6 +277,7 @@
 				<Input
 					id="campaign-keywords-input"
 					label="Search Keywords (comma-separated)"
+					helpText="Phrases your customers type into Google when looking for your product or service."
 					placeholder="organic green tea, festive gift box"
 					bind:value={keywordsText}
 					disabled={campaignsStore.isMutating}
@@ -279,6 +286,7 @@
 				<Input
 					id="campaign-wa-greeting"
 					label="Click-to-WhatsApp Greeting Template"
+					helpText="Pre-filled message that appears in WhatsApp when someone clicks your ad to start a chat."
 					bind:value={whatsappGreeting}
 					disabled={campaignsStore.isMutating}
 				/>

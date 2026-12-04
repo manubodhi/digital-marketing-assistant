@@ -6,6 +6,7 @@
 	import InviteMemberForm from '$lib/components/workspace/InviteMemberForm.svelte';
 	import TeamMembersTable from '$lib/components/workspace/TeamMembersTable.svelte';
 	import PendingInvitationsList from '$lib/components/workspace/PendingInvitationsList.svelte';
+	import HelpTip from '$lib/components/ui/HelpTip.svelte';
 	import Skeleton from '$lib/components/ui/Skeleton.svelte';
 	import { AlertCircle, CheckCircle2 } from 'lucide-svelte';
 
@@ -55,7 +56,10 @@
 
 <div class="max-w-4xl mx-auto space-y-6">
 	<div class="space-y-1">
-		<h1 class="text-2xl font-semibold tracking-tight text-foreground">Team & Access Control</h1>
+		<h1 class="text-2xl font-semibold tracking-tight text-foreground inline-flex items-center gap-2">
+			<span>Team & Access Control</span>
+			<HelpTip label="Help for Team Roles" side="bottom" text="Owners have full billing and role control. Admins can manage Brand Kit, Campaigns, Leads, and Connections. Members have read-only access to workspace assets." />
+		</h1>
 		<p class="text-sm text-muted-foreground">
 			Manage workspace collaborators, role permissions, and pending email invitations.
 		</p>

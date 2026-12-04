@@ -2,6 +2,7 @@
 	import { toDataURL } from 'qrcode';
 	import type { TwoFactorSetupData, TwoFactorStatusData } from '$lib/api/client';
 	import Button from '$lib/components/ui/Button.svelte';
+	import HelpTip from '$lib/components/ui/HelpTip.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
 	import Skeleton from '$lib/components/ui/Skeleton.svelte';
 	import { Check, Copy, KeyRound, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-svelte';
@@ -163,7 +164,10 @@
 				<div class="space-y-1">
 					<div class="flex items-center gap-2">
 						<ShieldCheck class="w-4 h-4 text-primary" />
-						<h2 class="text-sm font-semibold text-foreground">Authenticator App (TOTP)</h2>
+						<h2 class="text-sm font-semibold text-foreground inline-flex items-center gap-1.5">
+							<span>Authenticator App (TOTP)</span>
+							<HelpTip label="Help for TOTP Two-Factor Authentication" text="TOTP (Time-based One-Time Password) generates a rotating 6-digit code every 30 seconds in apps like Google Authenticator, Authy, or 1Password." />
+						</h2>
 						{#if status?.enabled}
 							<span class="px-2 py-0.5 text-[11px] font-medium rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
 								Enabled

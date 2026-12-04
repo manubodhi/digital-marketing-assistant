@@ -8,6 +8,7 @@
 		type CreativePresetId
 	} from '$lib/stores/creatives.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import HelpTip from '$lib/components/ui/HelpTip.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
 	import { Film, ImageIcon, Palette, Sparkles } from 'lucide-svelte';
 
@@ -167,13 +168,17 @@
 			<Input
 				id="creative-offer-badge"
 				label="Offer / Badge Overlay (optional)"
+				helpText="Short promotional text stamped as a high-contrast badge on your poster (e.g., 25% OFF or LIMITED TIME)."
 				placeholder="e.g. 25% OFF FESTIVE DROP"
 				bind:value={offerBadge}
 				disabled={isGenerating}
 			/>
 
 			<div class="space-y-1.5">
-				<span class="text-xs font-medium text-foreground block">Aspect Ratio</span>
+				<span class="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+					<span>Aspect Ratio</span>
+					<HelpTip label="Help for Aspect Ratio" align="end" text="1:1 is square for feeds, 4:5 is tall Instagram portrait, 9:16 is full-screen Reels/Stories, and 16:9 is wide landscape/YouTube." />
+				</span>
 				<div class="flex flex-wrap gap-1.5" role="group" aria-label="Creative aspect ratio">
 					{#each CREATIVE_ASPECT_RATIOS as ratio (ratio.value)}
 						<button

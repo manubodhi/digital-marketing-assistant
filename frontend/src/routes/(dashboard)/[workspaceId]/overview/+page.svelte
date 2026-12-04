@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/stores';
 	import Button from '$lib/components/ui/Button.svelte';
+	import HelpTip from '$lib/components/ui/HelpTip.svelte';
 	import Skeleton from '$lib/components/ui/Skeleton.svelte';
 	import { analyticsStore } from '$lib/stores/analytics.svelte';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
@@ -138,7 +139,10 @@
 		<!-- Primary KPI Grid -->
 		<section class="grid grid-cols-2 lg:grid-cols-5 gap-4" aria-label="Key Performance Indicators">
 			<div class="p-4 rounded-xl border border-border bg-card">
-				<span class="text-xs text-muted-foreground font-medium">Total Ad Spend</span>
+				<span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+					Total Ad Spend
+					<HelpTip label="Help for Total Ad Spend" text="Combined paid advertising spend across Meta, Google, and WhatsApp during the selected date range." />
+				</span>
 				<p class="text-2xl font-bold text-foreground mt-1">${kpis.totalSpend.toFixed(2)}</p>
 				<p class="text-xs text-muted-foreground mt-1">
 					{kpis.activeCampaigns} active campaigns
@@ -146,7 +150,10 @@
 			</div>
 
 			<div class="p-4 rounded-xl border border-border bg-card">
-				<span class="text-xs text-muted-foreground font-medium">Blended CTR</span>
+				<span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+					Blended CTR
+					<HelpTip label="Help for Blended CTR" text="Click-Through Rate: percentage of ad viewers who clicked your ad. Healthy campaigns typically see 1% or higher." />
+				</span>
 				<p class="text-2xl font-bold text-foreground mt-1">{kpis.ctr.toFixed(2)}%</p>
 				<p class="text-xs text-muted-foreground mt-1">
 					{kpis.clicks.toLocaleString()} / {kpis.impressions.toLocaleString()} impr.
@@ -154,7 +161,10 @@
 			</div>
 
 			<div class="p-4 rounded-xl border border-border bg-card">
-				<span class="text-xs text-muted-foreground font-medium">Cost Per Lead (CPL)</span>
+				<span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+					Cost Per Lead (CPL)
+					<HelpTip label="Help for Cost Per Lead" text="Average ad spend divided by total leads captured. Lower CPL means more efficient lead generation." />
+				</span>
 				<p class="text-2xl font-bold text-foreground mt-1">${kpis.cpl.toFixed(2)}</p>
 				<p class="text-xs text-muted-foreground mt-1">
 					{kpis.totalCrmLeads} CRM leads captured
@@ -162,7 +172,10 @@
 			</div>
 
 			<div class="p-4 rounded-xl border border-border bg-card">
-				<span class="text-xs text-muted-foreground font-medium">Blended ROAS</span>
+				<span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+					Blended ROAS
+					<HelpTip label="Help for Blended ROAS" text="Return On Ad Spend: revenue earned for every $1 spent (e.g., 2.5x means $2.50 back per $1 spent)." />
+				</span>
 				<p class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
 					{kpis.roas.toFixed(2)}x
 				</p>
@@ -172,7 +185,10 @@
 			</div>
 
 			<div class="p-4 rounded-xl border border-border bg-card">
-				<span class="text-xs text-muted-foreground font-medium">Organic Engagement</span>
+				<span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+					Organic Engagement
+					<HelpTip label="Help for Organic Engagement" align="end" text="Likes, comments, shares, and interactions from your scheduled organic social posts." />
+				</span>
 				<p class="text-2xl font-bold text-foreground mt-1">
 					{kpis.engagement.toLocaleString()}
 				</p>
@@ -236,6 +252,7 @@
 					<h2 class="text-base font-semibold text-foreground flex items-center gap-2">
 						<Bot class="w-4 h-4 text-primary" />
 						<span>Autonomous AI Optimizer</span>
+						<HelpTip label="Help for Autonomous AI Optimizer" text="Automatically scans your campaigns for ad fatigue (CTR under 1%), wasted spend with zero leads, and high-ROAS channels ready to scale. Approving marks an alert reviewed." />
 					</h2>
 					<p class="text-xs text-muted-foreground mt-0.5">
 						Detects ad fatigue, CPL anomalies, and budget scaling opportunities across all channels.
