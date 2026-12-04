@@ -810,6 +810,226 @@ paths:
         "503":
           $ref: "#/components/responses/ErrorResponse"
 
+  /workspaces/{workspaceId}/creatives:
+    get:
+      summary: List Workspace Creatives
+      tags:
+        - Creatives
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 24
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Workspace creative assets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeListResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/creatives/generate:
+    post:
+      summary: Generate AI Poster, Copy Variants, or Reel Video
+      tags:
+        - Creatives
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateCreativeRequest"
+      responses:
+        "201":
+          description: Poster creative generated synchronously
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeResponse"
+        "202":
+          description: Async Reel generation queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/creatives/{creativeId}:
+    get:
+      summary: Get Single Creative (used to poll async Reels)
+      tags:
+        - Creatives
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: creativeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Creative details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      summary: Delete Creative Asset (Owner/Admin only)
+      tags:
+        - Creatives
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: creativeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          $ref: "#/components/schemas/MessageResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/ai-config:
+    get:
+      summary: Get Workspace AI Provider & BYOK Key Status
+      tags:
+        - Creatives
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Current workspace AI configuration (never exposes raw API key)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceAIConfigResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+    put:
+      summary: Save Encrypted BYOK AI Provider Key (Owner/Admin)
+      tags:
+        - Creatives
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertWorkspaceAIConfigRequest"
+      responses:
+        "200":
+          description: Saved encrypted BYOK AI configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceAIConfigResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      summary: Remove BYOK AI Key and Revert to Platform Defaults (Owner/Admin)
+      tags:
+        - Creatives
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          $ref: "#/components/schemas/MessageResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
 components:
   securitySchemes:
     BearerAuth:
@@ -1437,3 +1657,170 @@ components:
       properties:
         token:
           type: string
+
+    CopyVariantDTO:
+      type: object
+      required:
+        - tone
+        - headline
+        - caption
+        - cta
+        - hashtags
+      properties:
+        tone:
+          type: string
+        headline:
+          type: string
+        caption:
+          type: string
+        cta:
+          type: string
+        hashtags:
+          type: array
+          items:
+            type: string
+
+    GenerateCreativeRequest:
+      type: object
+      required:
+        - prompt
+      properties:
+        prompt:
+          type: string
+        aspectRatio:
+          type: string
+          enum: [1:1, 4:5, 9:16, 16:9]
+        mediaType:
+          type: string
+          enum: [poster, reel]
+        preset:
+          type: string
+          enum: [diwali, new_year, flash_sale, product_launch, custom]
+        offerBadge:
+          type: string
+
+    CreativeDTO:
+      type: object
+      required:
+        - id
+        - workspaceId
+        - prompt
+        - aspectRatio
+        - mediaType
+        - preset
+        - tags
+        - copyVariants
+        - status
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        prompt:
+          type: string
+        aspectRatio:
+          type: string
+          enum: [1:1, 4:5, 9:16, 16:9]
+        mediaType:
+          type: string
+          enum: [poster, reel]
+        preset:
+          type: string
+        imageUrl:
+          type: string
+        videoUrl:
+          type: string
+        thumbnailUrl:
+          type: string
+        copyCaption:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        copyVariants:
+          type: array
+          items:
+            $ref: "#/components/schemas/CopyVariantDTO"
+        status:
+          type: string
+          enum: [generating, ready, failed]
+        errorMessage:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    CreativeResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/CreativeDTO"
+
+    CreativeListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeDTO"
+
+    WorkspaceAIConfigDTO:
+      type: object
+      required:
+        - workspaceId
+        - mode
+        - provider
+        - hasApiKey
+      properties:
+        workspaceId:
+          type: string
+          format: uuid
+        mode:
+          type: string
+          enum: [byok, platform, disabled]
+        provider:
+          type: string
+        hasApiKey:
+          type: boolean
+        maskedKeyHint:
+          type: string
+        copyModel:
+          type: string
+        imageModel:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+
+    UpsertWorkspaceAIConfigRequest:
+      type: object
+      required:
+        - provider
+        - apiKey
+      properties:
+        provider:
+          type: string
+          enum: [gemini, ideogram]
+        apiKey:
+          type: string
+          minLength: 8
+        copyModel:
+          type: string
+        imageModel:
+          type: string
+
+    WorkspaceAIConfigResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/WorkspaceAIConfigDTO"

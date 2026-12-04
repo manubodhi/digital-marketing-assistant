@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -72,6 +73,35 @@ func (s *S3Store) Put(ctx context.Context, key, contentType string, data []byte)
 	}
 
 	return s.publicBaseURL + "/" + cleanKey, nil
+}
+
+func (s *S3Store) Get(ctx context.Context, key string) ([]byte, error) {
+	cleanKey, err := SanitizeObjectKey(key)
+	if err != nil {
+		return nil, err
+	}
+	objectURL := fmt.Sprintf("%s/%s/%s", s.endpoint, s.bucket, cleanKey)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, objectURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.signRequest(req, nil); err != nil {
+		return nil, err
+	}
+
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, ErrObjectNotFound
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("s3 GET returned status %d", resp.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, 25*1024*1024))
 }
 
 func (s *S3Store) Delete(ctx context.Context, key string) error {

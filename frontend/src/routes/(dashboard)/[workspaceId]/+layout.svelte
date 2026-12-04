@@ -10,6 +10,7 @@
 	import {
 		LayoutDashboard,
 		Palette,
+		Wand2,
 		Megaphone,
 		CalendarDays,
 		Users,
@@ -108,6 +109,17 @@
 			>
 				<Palette class="w-4 h-4" />
 				<span>Brand Kit</span>
+			</a>
+
+			<a
+				href="/{wsId}/creatives"
+				aria-current={currentPath.includes('/creatives') ? 'page' : undefined}
+				class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors {currentPath.includes('/creatives')
+					? 'bg-muted text-foreground'
+					: 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
+			>
+				<Wand2 class="w-4 h-4" />
+				<span>Creative Studio</span>
 			</a>
 
 			<a

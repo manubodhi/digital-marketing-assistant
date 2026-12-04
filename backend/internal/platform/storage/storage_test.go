@@ -62,6 +62,11 @@ func TestLocalStore_PutDeleteAndTraversalGuard(t *testing.T) {
 		t.Fatalf("expected written file content, got %q err=%v", content, err)
 	}
 
+	got, err := store.Get(context.Background(), "workspaces/ws-1/logo.png")
+	if err != nil || string(got) != "png-bytes" {
+		t.Fatalf("store.Get failed: got=%q err=%v", got, err)
+	}
+
 	// Traversal attempts must fail cleanly
 	for _, badKey := range []string{"../etc/passwd", "/etc/passwd", "workspaces/../../secret.png", ""} {
 		if _, err := store.Put(context.Background(), badKey, "image/png", []byte("x")); !errors.Is(err, ErrInvalidObjectKey) {

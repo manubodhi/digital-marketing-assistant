@@ -21,10 +21,12 @@
 			<Button variant="outline" size="sm">
 				<span>Export Report</span>
 			</Button>
-			<Button variant="primary" size="sm">
-				<Sparkles class="w-3.5 h-3.5 mr-1.5" />
-				<span>Create Poster</span>
-			</Button>
+			<a href="/{workspaceStore.currentWorkspace?.id}/creatives">
+				<Button variant="primary" size="sm">
+					<Sparkles class="w-3.5 h-3.5 mr-1.5" />
+					<span>Create Poster</span>
+				</Button>
+			</a>
 		</div>
 	</div>
 

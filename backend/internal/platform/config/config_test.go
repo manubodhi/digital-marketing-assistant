@@ -173,3 +173,73 @@ func TestLoadWithOptions_JSONLayeringAndValidation(t *testing.T) {
 		t.Fatalf("expected ErrInsecureRedirectURL, got %v", err)
 	}
 }
+
+func TestLoadWithOptions_AIAndStorageConfig(t *testing.T) {
+	dir := t.TempDir()
+
+	// Production rejects mock AI mode
+	if _, err := LoadWithOptions(LoadOptions{
+		ConfigDir: dir,
+		LookupEnv: func(k string) (string, bool) {
+			env := map[string]string{
+				"APP_ENV":     "production",
+				"JWT_SECRET":  "prod-super-secret-jwt-key-minimum-32-bytes!",
+				"AI_MODE":     "mock",
+				"AI_PROVIDER": "mock",
+			}
+			v, ok := env[k]
+			return v, ok
+		},
+	}); !errors.Is(err, ErrMockProviderInProd) {
+		t.Fatalf("expected ErrMockProviderInProd for mock AI in prod, got %v", err)
+	}
+
+	// Live gemini without key fails closed
+	if _, err := LoadWithOptions(LoadOptions{
+		ConfigDir: dir,
+		LookupEnv: func(k string) (string, bool) {
+			env := map[string]string{
+				"APP_ENV":     "production",
+				"JWT_SECRET":  "prod-super-secret-jwt-key-minimum-32-bytes!",
+				"AI_MODE":     "live",
+				"AI_PROVIDER": "gemini",
+			}
+			v, ok := env[k]
+			return v, ok
+		},
+	}); !errors.Is(err, ErrInvalidAIConfig) {
+		t.Fatalf("expected ErrInvalidAIConfig for missing Gemini API key, got %v", err)
+	}
+
+	// Valid live S3 + Gemini config loads and redacts secrets
+	cfg, err := LoadWithOptions(LoadOptions{
+		ConfigDir: dir,
+		LookupEnv: func(k string) (string, bool) {
+			env := map[string]string{
+				"APP_ENV":                  "production",
+				"JWT_SECRET":               "prod-super-secret-jwt-key-minimum-32-bytes!",
+				"AI_MODE":                  "live",
+				"AI_PROVIDER":              "gemini",
+				"AI_GEMINI_API_KEY":        "gemini-top-secret-key",
+				"STORAGE_MODE":             "s3",
+				"STORAGE_S3_ENDPOINT":      "https://s3.us-east-1.amazonaws.com",
+				"STORAGE_S3_BUCKET":        "assets",
+				"STORAGE_PUBLIC_BASE_URL":  "https://cdn.example.com",
+				"STORAGE_S3_ACCESS_KEY_ID": "AKIA123",
+				"STORAGE_S3_SECRET_ACCESS_KEY": "s3-super-secret",
+			}
+			v, ok := env[k]
+			return v, ok
+		},
+	})
+	if err != nil {
+		t.Fatalf("expected valid prod S3+Gemini config, got %v", err)
+	}
+	b, _ := json.Marshal(cfg)
+	if strings.Contains(string(b), "gemini-top-secret-key") || strings.Contains(string(b), "s3-super-secret") {
+		t.Fatalf("API/S3 secrets leaked in JSON marshal")
+	}
+	if strings.Contains(cfg.RedactedSummary(), "gemini-top-secret-key") {
+		t.Fatalf("Gemini key leaked in summary")
+	}
+}

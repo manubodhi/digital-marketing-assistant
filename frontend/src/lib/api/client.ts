@@ -33,6 +33,11 @@ export type BrandKitColors = components['schemas']['BrandKitColors'];
 export type BrandKitFonts = components['schemas']['BrandKitFonts'];
 export type UpsertBrandKitRequest = components['schemas']['UpsertBrandKitRequest'];
 export type BrandKitLogoData = components['schemas']['BrandKitLogoData'];
+export type CopyVariantDTO = components['schemas']['CopyVariantDTO'];
+export type GenerateCreativeRequest = components['schemas']['GenerateCreativeRequest'];
+export type CreativeDTO = components['schemas']['CreativeDTO'];
+export type WorkspaceAIConfigDTO = components['schemas']['WorkspaceAIConfigDTO'];
+export type UpsertWorkspaceAIConfigRequest = components['schemas']['UpsertWorkspaceAIConfigRequest'];
 export type MessageData = components['schemas']['MessageResponse']['data'];
 
 interface APIEnvelope<T> {
@@ -436,6 +441,92 @@ export class APIClient {
 					'X-Workspace-ID': workspaceId
 				},
 				body: formData
+			}
+		);
+	}
+
+	async listCreatives(workspaceId: string, limit = 24, offset = 0): Promise<CreativeDTO[]> {
+		return this.request<CreativeDTO[]>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/creatives?limit=${limit}&offset=${offset}`,
+			{
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async generateCreative(workspaceId: string, body: GenerateCreativeRequest): Promise<CreativeDTO> {
+		return this.request<CreativeDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/creatives/generate`,
+			{
+				method: 'POST',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				},
+				body: JSON.stringify(body)
+			}
+		);
+	}
+
+	async getCreative(workspaceId: string, creativeId: string): Promise<CreativeDTO> {
+		return this.request<CreativeDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/creatives/${encodeURIComponent(creativeId)}`,
+			{
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async deleteCreative(workspaceId: string, creativeId: string): Promise<MessageData> {
+		return this.request<MessageData>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/creatives/${encodeURIComponent(creativeId)}`,
+			{
+				method: 'DELETE',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async getWorkspaceAIConfig(workspaceId: string): Promise<WorkspaceAIConfigDTO> {
+		return this.request<WorkspaceAIConfigDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/ai-config`,
+			{
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async upsertWorkspaceAIConfig(
+		workspaceId: string,
+		body: UpsertWorkspaceAIConfigRequest
+	): Promise<WorkspaceAIConfigDTO> {
+		return this.request<WorkspaceAIConfigDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/ai-config`,
+			{
+				method: 'PUT',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				},
+				body: JSON.stringify(body)
+			}
+		);
+	}
+
+	async deleteWorkspaceAIConfig(workspaceId: string): Promise<MessageData> {
+		return this.request<MessageData>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/ai-config`,
+			{
+				method: 'DELETE',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
 			}
 		);
 	}

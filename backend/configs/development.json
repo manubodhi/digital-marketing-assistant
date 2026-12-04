@@ -3,6 +3,11 @@
     "mailer": {
       "mode": "log"
     },
+    "ai": {
+      "mode": "mock",
+      "provider": "mock",
+      "videoMode": "mock"
+    },
     "oauth": {
       "google": {
         "mode": "mock",

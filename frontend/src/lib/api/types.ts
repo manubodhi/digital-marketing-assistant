@@ -1301,6 +1301,250 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/creatives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Workspace Creatives */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Workspace creative assets */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreativeListResponse"];
+                    };
+                };
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/creatives/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate AI Poster, Copy Variants, or Reel Video */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GenerateCreativeRequest"];
+                };
+            };
+            responses: {
+                /** @description Poster creative generated synchronously */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreativeResponse"];
+                    };
+                };
+                /** @description Async Reel generation queued */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreativeResponse"];
+                    };
+                };
+                400: components["responses"]["ErrorResponse"];
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+                503: components["responses"]["ErrorResponse"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/creatives/{creativeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Single Creative (used to poll async Reels) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    creativeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Creative details */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreativeResponse"];
+                    };
+                };
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+                404: components["responses"]["ErrorResponse"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Delete Creative Asset (Owner/Admin only) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    creativeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["schemas"]["MessageResponse"];
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+                404: components["responses"]["ErrorResponse"];
+                409: components["responses"]["ErrorResponse"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/ai-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Workspace AI Provider & BYOK Key Status */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current workspace AI configuration (never exposes raw API key) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceAIConfigResponse"];
+                    };
+                };
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+            };
+        };
+        /** Save Encrypted BYOK AI Provider Key (Owner/Admin) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpsertWorkspaceAIConfigRequest"];
+                };
+            };
+            responses: {
+                /** @description Saved encrypted BYOK AI configuration */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceAIConfigResponse"];
+                    };
+                };
+                400: components["responses"]["ErrorResponse"];
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+            };
+        };
+        post?: never;
+        /** Remove BYOK AI Key and Revert to Platform Defaults (Owner/Admin) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["schemas"]["MessageResponse"];
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1544,6 +1788,78 @@ export interface components {
         };
         AcceptInvitationRequest: {
             token: string;
+        };
+        CopyVariantDTO: {
+            tone: string;
+            headline: string;
+            caption: string;
+            cta: string;
+            hashtags: string[];
+        };
+        GenerateCreativeRequest: {
+            prompt: string;
+            /** @enum {string} */
+            aspectRatio?: "1:1" | "4:5" | "9:16" | "16:9";
+            /** @enum {string} */
+            mediaType?: "poster" | "reel";
+            /** @enum {string} */
+            preset?: "diwali" | "new_year" | "flash_sale" | "product_launch" | "custom";
+            offerBadge?: string;
+        };
+        CreativeDTO: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workspaceId: string;
+            prompt: string;
+            /** @enum {string} */
+            aspectRatio: "1:1" | "4:5" | "9:16" | "16:9";
+            /** @enum {string} */
+            mediaType: "poster" | "reel";
+            preset: string;
+            imageUrl?: string;
+            videoUrl?: string;
+            thumbnailUrl?: string;
+            copyCaption?: string;
+            tags: string[];
+            copyVariants: components["schemas"]["CopyVariantDTO"][];
+            /** @enum {string} */
+            status: "generating" | "ready" | "failed";
+            errorMessage?: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreativeResponse: {
+            success?: boolean;
+            data?: components["schemas"]["CreativeDTO"];
+        };
+        CreativeListResponse: {
+            success?: boolean;
+            data?: components["schemas"]["CreativeDTO"][];
+        };
+        WorkspaceAIConfigDTO: {
+            /** Format: uuid */
+            workspaceId: string;
+            /** @enum {string} */
+            mode: "byok" | "platform" | "disabled";
+            provider: string;
+            hasApiKey: boolean;
+            maskedKeyHint?: string;
+            copyModel?: string;
+            imageModel?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        UpsertWorkspaceAIConfigRequest: {
+            /** @enum {string} */
+            provider: "gemini" | "ideogram";
+            apiKey: string;
+            copyModel?: string;
+            imageModel?: string;
+        };
+        WorkspaceAIConfigResponse: {
+            success?: boolean;
+            data?: components["schemas"]["WorkspaceAIConfigDTO"];
         };
     };
     responses: {

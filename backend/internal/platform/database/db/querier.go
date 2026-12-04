@@ -20,6 +20,7 @@ type Querier interface {
 	CountUserIdentitiesByUserID(ctx context.Context, userID pgtype.UUID) (int64, error)
 	CreateAuthVerificationToken(ctx context.Context, arg CreateAuthVerificationTokenParams) (AuthVerificationToken, error)
 	CreateBackupCode(ctx context.Context, arg CreateBackupCodeParams) error
+	CreateCreative(ctx context.Context, arg CreateCreativeParams) (Creative, error)
 	CreateOAuthUser(ctx context.Context, arg CreateOAuthUserParams) (User, error)
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateRefreshTokenFamily(ctx context.Context, arg CreateRefreshTokenFamilyParams) (RefreshTokenFamily, error)
@@ -27,22 +28,27 @@ type Querier interface {
 	CreateUserIdentity(ctx context.Context, arg CreateUserIdentityParams) (UserIdentity, error)
 	CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error)
 	CreateWorkspaceInvitation(ctx context.Context, arg CreateWorkspaceInvitationParams) (WorkspaceInvitation, error)
+	DeleteCreative(ctx context.Context, arg DeleteCreativeParams) (int64, error)
 	DeleteUserBackupCodes(ctx context.Context, userID pgtype.UUID) error
 	DeleteUserIdentityByProvider(ctx context.Context, arg DeleteUserIdentityByProviderParams) (int64, error)
+	DeleteWorkspaceAIConfig(ctx context.Context, workspaceID pgtype.UUID) (int64, error)
 	DisableUserTOTP(ctx context.Context, id pgtype.UUID) error
 	EnableUserTOTP(ctx context.Context, id pgtype.UUID) error
 	GetBrandKitByWorkspaceID(ctx context.Context, workspaceID pgtype.UUID) (BrandKit, error)
+	GetCreativeByID(ctx context.Context, arg GetCreativeByIDParams) (Creative, error)
 	GetRefreshTokenWithFamilyByHash(ctx context.Context, tokenHash string) (GetRefreshTokenWithFamilyByHashRow, error)
 	GetUserByEmail(ctx context.Context, lower string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 	GetUserEmailByID(ctx context.Context, id pgtype.UUID) (string, error)
 	GetUserIdentityByProviderUID(ctx context.Context, arg GetUserIdentityByProviderUIDParams) (UserIdentity, error)
+	GetWorkspaceAIConfig(ctx context.Context, workspaceID pgtype.UUID) (WorkspaceAiConfig, error)
 	GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (Workspace, error)
 	GetWorkspaceBySlug(ctx context.Context, slug string) (Workspace, error)
 	GetWorkspaceMembership(ctx context.Context, arg GetWorkspaceMembershipParams) (WorkspaceMember, error)
 	GetWorkspaceMembershipByEmail(ctx context.Context, arg GetWorkspaceMembershipByEmailParams) (WorkspaceMember, error)
 	InvalidatePendingWorkspaceInvitations(ctx context.Context, arg InvalidatePendingWorkspaceInvitationsParams) error
 	InvalidateUserVerificationTokens(ctx context.Context, arg InvalidateUserVerificationTokensParams) error
+	ListCreativesByWorkspace(ctx context.Context, arg ListCreativesByWorkspaceParams) ([]Creative, error)
 	ListPendingWorkspaceInvitations(ctx context.Context, workspaceID pgtype.UUID) ([]ListPendingWorkspaceInvitationsRow, error)
 	ListUserIdentitiesByUserID(ctx context.Context, userID pgtype.UUID) ([]UserIdentity, error)
 	ListUserWorkspaces(ctx context.Context, userID pgtype.UUID) ([]ListUserWorkspacesRow, error)
@@ -54,9 +60,11 @@ type Querier interface {
 	RevokeWorkspaceInvitation(ctx context.Context, arg RevokeWorkspaceInvitationParams) (int64, error)
 	SetUserPendingTOTPSecret(ctx context.Context, arg SetUserPendingTOTPSecretParams) error
 	UpdateBrandKitLogo(ctx context.Context, arg UpdateBrandKitLogoParams) error
+	UpdateCreativeStatusAndAssets(ctx context.Context, arg UpdateCreativeStatusAndAssetsParams) (Creative, error)
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 	UpdateWorkspaceMemberRole(ctx context.Context, arg UpdateWorkspaceMemberRoleParams) (WorkspaceMember, error)
 	UpsertBrandKit(ctx context.Context, arg UpsertBrandKitParams) (BrandKit, error)
+	UpsertWorkspaceAIConfig(ctx context.Context, arg UpsertWorkspaceAIConfigParams) (WorkspaceAiConfig, error)
 	VerifyUserEmail(ctx context.Context, id pgtype.UUID) error
 }
 
