@@ -78,10 +78,18 @@ type AIConfig struct {
 	IdeogramAPIKey   string          `json:"-"` // Strictly loaded from environment / .env
 }
 
+type SocialConfig struct {
+	Mode              IntegrationMode `json:"mode"` // disabled | mock | live
+	MetaGraphURL      string          `json:"metaGraphUrl,omitempty"`
+	WhatsAppGraphURL  string          `json:"whatsappGraphUrl,omitempty"`
+	GoogleAdsEndpoint string          `json:"googleAdsEndpoint,omitempty"`
+}
+
 type IntegrationsConfig struct {
 	Mailer  MailerConfig                   `json:"mailer"`
 	Storage StorageConfig                  `json:"storage"`
 	AI      AIConfig                       `json:"ai"`
+	Social  SocialConfig                   `json:"social"`
 	OAuth   map[string]OAuthProviderConfig `json:"oauth"`
 }
 
@@ -241,6 +249,15 @@ func (c *Config) Validate() error {
 		}
 	}
 
+	switch c.Integrations.Social.Mode {
+	case ModeDisabled, ModeMock, ModeLive:
+	default:
+		return fmt.Errorf("%w: social mode=%q", ErrInvalidIntegrationMode, c.Integrations.Social.Mode)
+	}
+	if c.Integrations.Social.Mode == ModeMock && c.Environment == "production" {
+		return fmt.Errorf("%w: social", ErrMockProviderInProd)
+	}
+
 	return nil
 }
 
@@ -258,13 +275,14 @@ func (c *Config) RedactedSummary() string {
 	}
 
 	return fmt.Sprintf(
-		"env=%s port=%s mailer=%s storage=%s ai=%s:%s oauth=[%s]",
+		"env=%s port=%s mailer=%s storage=%s ai=%s:%s social=%s oauth=[%s]",
 		c.Environment,
 		c.Port,
 		c.Integrations.Mailer.Mode,
 		c.Integrations.Storage.Mode,
 		c.Integrations.AI.Provider,
 		c.Integrations.AI.Mode,
+		c.Integrations.Social.Mode,
 		strings.Join(oauthStates, ","),
 	)
 }
@@ -312,6 +330,12 @@ func defaultConfig(env string) *Config {
 				FFmpegPath:       "ffmpeg",
 				GeminiEndpoint:   "https://generativelanguage.googleapis.com",
 				IdeogramEndpoint: "https://api.ideogram.ai",
+			},
+			Social: SocialConfig{
+				Mode:              defaultOAuthMode,
+				MetaGraphURL:      "https://graph.facebook.com/v21.0",
+				WhatsAppGraphURL:  "https://graph.facebook.com/v21.0",
+				GoogleAdsEndpoint: "https://googleads.googleapis.com/v17",
 			},
 			OAuth: map[string]OAuthProviderConfig{
 				"google": {
@@ -437,6 +461,19 @@ func applyEnvOverrides(cfg *Config, getEnv func(string) string) {
 		cfg.Integrations.AI.IdeogramAPIKey = ideogramKey
 	}
 
+	if socialMode := strings.TrimSpace(strings.ToLower(getEnv("SOCIAL_MODE"))); socialMode != "" {
+		cfg.Integrations.Social.Mode = IntegrationMode(socialMode)
+	}
+	if metaURL := strings.TrimRight(strings.TrimSpace(getEnv("SOCIAL_META_GRAPH_URL")), "/"); metaURL != "" {
+		cfg.Integrations.Social.MetaGraphURL = metaURL
+	}
+	if waURL := strings.TrimRight(strings.TrimSpace(getEnv("SOCIAL_WHATSAPP_GRAPH_URL")), "/"); waURL != "" {
+		cfg.Integrations.Social.WhatsAppGraphURL = waURL
+	}
+	if gAdsURL := strings.TrimRight(strings.TrimSpace(getEnv("SOCIAL_GOOGLE_ADS_ENDPOINT")), "/"); gAdsURL != "" {
+		cfg.Integrations.Social.GoogleAdsEndpoint = gAdsURL
+	}
+
 	for name, provider := range cfg.Integrations.OAuth {
 		prefix := "OAUTH_" + strings.ToUpper(name) + "_"
 		if mode := strings.TrimSpace(strings.ToLower(getEnv(prefix + "MODE"))); mode != "" {
@@ -500,6 +537,7 @@ func applyJSONLayer(cfg *Config, path string) error {
 		Mailer  *MailerConfig                  `json:"mailer"`
 		Storage *StorageConfig                 `json:"storage"`
 		AI      *AIConfig                      `json:"ai"`
+		Social  *SocialConfig                  `json:"social"`
 		OAuth   map[string]OAuthProviderConfig `json:"oauth"`
 	}
 	type rawConfig struct {
@@ -581,6 +619,21 @@ func applyJSONLayer(cfg *Config, path string) error {
 			}
 			if strings.TrimSpace(a.IdeogramEndpoint) != "" {
 				cfg.Integrations.AI.IdeogramEndpoint = strings.TrimRight(strings.TrimSpace(a.IdeogramEndpoint), "/")
+			}
+		}
+		if parsed.Integrations.Social != nil {
+			sc := parsed.Integrations.Social
+			if sc.Mode != "" {
+				cfg.Integrations.Social.Mode = IntegrationMode(strings.TrimSpace(strings.ToLower(string(sc.Mode))))
+			}
+			if strings.TrimSpace(sc.MetaGraphURL) != "" {
+				cfg.Integrations.Social.MetaGraphURL = strings.TrimRight(strings.TrimSpace(sc.MetaGraphURL), "/")
+			}
+			if strings.TrimSpace(sc.WhatsAppGraphURL) != "" {
+				cfg.Integrations.Social.WhatsAppGraphURL = strings.TrimRight(strings.TrimSpace(sc.WhatsAppGraphURL), "/")
+			}
+			if strings.TrimSpace(sc.GoogleAdsEndpoint) != "" {
+				cfg.Integrations.Social.GoogleAdsEndpoint = strings.TrimRight(strings.TrimSpace(sc.GoogleAdsEndpoint), "/")
 			}
 		}
 		for k, override := range parsed.Integrations.OAuth {
