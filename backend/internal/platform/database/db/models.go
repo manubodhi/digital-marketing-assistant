@@ -133,6 +133,33 @@ type ScheduledPost struct {
 	NextRetryAt     pgtype.Timestamptz `json:"next_retry_at"`
 }
 
+type SeoArticle struct {
+	ID              pgtype.UUID        `json:"id"`
+	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
+	TargetKeyword   string             `json:"target_keyword"`
+	Title           string             `json:"title"`
+	Slug            string             `json:"slug"`
+	MetaDescription string             `json:"meta_description"`
+	ContentMarkdown string             `json:"content_markdown"`
+	SeoScore        int32              `json:"seo_score"`
+	Checklist       []byte             `json:"checklist"`
+	Status          string             `json:"status"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+type SeoKeyword struct {
+	ID              pgtype.UUID        `json:"id"`
+	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
+	SeedTopic       string             `json:"seed_topic"`
+	Keyword         string             `json:"keyword"`
+	SearchIntent    string             `json:"search_intent"`
+	SearchVolumeEst int32              `json:"search_volume_est"`
+	DifficultyScore int32              `json:"difficulty_score"`
+	IsTracked       bool               `json:"is_tracked"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+}
+
 type SocialAccount struct {
 	ID              pgtype.UUID        `json:"id"`
 	WorkspaceID     pgtype.UUID        `json:"workspace_id"`

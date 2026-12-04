@@ -15,6 +15,7 @@
 		CalendarDays,
 		Link2,
 		MessageSquare,
+		SearchCheck,
 		Users,
 		ShieldCheck,
 		LogOut,
@@ -144,6 +145,17 @@
 			>
 				<MessageSquare class="w-4 h-4" />
 				<span>Leads CRM</span>
+			</a>
+
+			<a
+				href="/{wsId}/seo"
+				aria-current={currentPath.includes('/seo') ? 'page' : undefined}
+				class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors {currentPath.includes('/seo')
+					? 'bg-muted text-foreground'
+					: 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
+			>
+				<SearchCheck class="w-4 h-4" />
+				<span>SEO Studio</span>
 			</a>
 
 			<a

@@ -1834,6 +1834,220 @@ paths:
               schema:
                 $ref: "#/components/schemas/WhatsAppAutoReplyResponse"
 
+  /workspaces/{workspaceId}/seo/keywords:
+    get:
+      summary: List Tracked SEO Keywords
+      tags:
+        - SEO
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SEOKeywordListResponse"
+
+  /workspaces/{workspaceId}/seo/keywords/scout:
+    post:
+      summary: Scout SEO Keywords from Seed Topic (Owner/Admin)
+      tags:
+        - SEO
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScoutKeywordsRequest"
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SEOKeywordListResponse"
+
+  /workspaces/{workspaceId}/seo/keywords/{keywordId}:
+    delete:
+      summary: Delete SEO Keyword (Owner/Admin)
+      tags:
+        - SEO
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: keywordId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Keyword deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+
+  /workspaces/{workspaceId}/seo/articles:
+    get:
+      summary: List SEO Articles
+      tags:
+        - SEO
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SEOArticleListResponse"
+
+  /workspaces/{workspaceId}/seo/articles/generate:
+    post:
+      summary: Generate Brand-Voice SEO Article (Owner/Admin)
+      tags:
+        - SEO
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateSEOArticleRequest"
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SEOArticleResponse"
+
+  /workspaces/{workspaceId}/seo/articles/{articleId}:
+    get:
+      summary: Get SEO Article
+      tags:
+        - SEO
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SEOArticleResponse"
+    put:
+      summary: Update and Re-score SEO Article (Owner/Admin)
+      tags:
+        - SEO
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSEOArticleRequest"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SEOArticleResponse"
+    delete:
+      summary: Delete SEO Article (Owner/Admin)
+      tags:
+        - SEO
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Article deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+
 components:
   securitySchemes:
     BearerAuth:
@@ -3158,3 +3372,143 @@ components:
           type: boolean
         data:
           $ref: "#/components/schemas/WhatsAppAutoReplyDTO"
+
+    SEOKeywordDTO:
+      type: object
+      required: [id, workspaceId, seedTopic, keyword, searchIntent, searchVolumeEst, difficultyScore, isTracked, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        seedTopic:
+          type: string
+        keyword:
+          type: string
+        searchIntent:
+          type: string
+          enum: [informational, commercial, transactional, navigational]
+        searchVolumeEst:
+          type: integer
+        difficultyScore:
+          type: integer
+        isTracked:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    SEOChecklistItemDTO:
+      type: object
+      required: [id, label, passed, detail]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        passed:
+          type: boolean
+        detail:
+          type: string
+
+    SEOArticleDTO:
+      type: object
+      required: [id, workspaceId, targetKeyword, title, slug, metaDescription, contentMarkdown, seoScore, checklist, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        targetKeyword:
+          type: string
+        title:
+          type: string
+        slug:
+          type: string
+        metaDescription:
+          type: string
+        contentMarkdown:
+          type: string
+        seoScore:
+          type: integer
+        checklist:
+          type: array
+          items:
+            $ref: "#/components/schemas/SEOChecklistItemDTO"
+        status:
+          type: string
+          enum: [draft, ready, published]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ScoutKeywordsRequest:
+      type: object
+      required: [seedTopic]
+      properties:
+        seedTopic:
+          type: string
+
+    GenerateSEOArticleRequest:
+      type: object
+      required: [targetKeyword]
+      properties:
+        targetKeyword:
+          type: string
+        topic:
+          type: string
+        toneOverride:
+          type: string
+
+    UpdateSEOArticleRequest:
+      type: object
+      required: [targetKeyword, title, slug, metaDescription, contentMarkdown, status]
+      properties:
+        targetKeyword:
+          type: string
+        title:
+          type: string
+        slug:
+          type: string
+        metaDescription:
+          type: string
+        contentMarkdown:
+          type: string
+        status:
+          type: string
+          enum: [draft, ready, published]
+
+    SEOKeywordListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/SEOKeywordDTO"
+
+    SEOArticleResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/SEOArticleDTO"
+
+    SEOArticleListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/SEOArticleDTO"
