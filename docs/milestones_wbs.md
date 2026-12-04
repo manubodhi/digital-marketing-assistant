@@ -98,11 +98,11 @@ flowchart LR
 
 ---
 
-### Milestone 6: Account Connection Hub & Organic Social Scheduler
-- [ ] **TASK-6.1**: Implement Account Connection Hub (`/connections`) for **Meta (Facebook Pages)**, **Instagram Business**, **Google Ads**, and **WhatsApp Business Cloud API** (`social_accounts` encrypted tokens).
-- [ ] **TASK-6.2**: Implement Token Status & Expiry Monitoring (health badges, refresh alerts, reconnect/disconnect endpoints).
-- [ ] **TASK-6.3**: Add migration `004_scheduler_enhancements.sql` (`social_account_id`, `caption_override`, `external_post_id`, `retry_count`) and Go background scheduler worker with retry backoff.
-- [ ] **TASK-6.4**: Build Visual Social Calendar UI (`routes/(dashboard)/[workspaceId]/calendar/+page.svelte`, `calendar.svelte.ts`) + unit & Playwright E2E tests.
+### Milestone 6: Account Connection Hub & Organic Social Scheduler (COMPLETE)
+- [x] **TASK-6.1**: Implement Account Connection Hub (`/connections`) for **Meta (Facebook Pages)**, **Instagram Business**, **Google Ads**, and **WhatsApp Business Cloud API** (`social_accounts` encrypted tokens).
+- [x] **TASK-6.2**: Implement Token Status & Expiry Monitoring (health badges, refresh alerts, reconnect/disconnect endpoints).
+- [x] **TASK-6.3**: Add migration `006_scheduler_enhancements.sql` (`social_account_id`, `caption_override`, `external_post_id`, `retry_count`, `next_retry_at`) and Go background scheduler worker with retry backoff.
+- [x] **TASK-6.4**: Build Visual Social Calendar UI (`routes/(dashboard)/[workspaceId]/calendar/+page.svelte`, `calendar.svelte.ts`) + unit & Playwright E2E tests.
 
 ---
 

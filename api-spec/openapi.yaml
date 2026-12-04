@@ -1030,6 +1030,302 @@ paths:
         "403":
           $ref: "#/components/responses/ErrorResponse"
 
+  /workspaces/{workspaceId}/connections:
+    get:
+      summary: List Connected Social & Ad Accounts
+      tags:
+        - Connections
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Connected workspace social/ad accounts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialAccountListResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+    post:
+      summary: Connect Social or Ad Account (Owner/Admin)
+      tags:
+        - Connections
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConnectAccountRequest"
+      responses:
+        "201":
+          description: Account connected cleanly
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialAccountResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/connections/{connectionId}/refresh:
+    post:
+      summary: Refresh Connected Account Token (Owner/Admin)
+      tags:
+        - Connections
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: connectionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshAccountRequest"
+      responses:
+        "200":
+          description: Token refreshed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialAccountResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/connections/{connectionId}:
+    delete:
+      summary: Disconnect Social or Ad Account (Owner/Admin)
+      tags:
+        - Connections
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: connectionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          $ref: "#/components/schemas/MessageResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/scheduled-posts:
+    get:
+      summary: List Workspace Scheduled Posts
+      tags:
+        - Scheduler
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Scheduled posts list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledPostListResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+    post:
+      summary: Schedule Creative Post
+      tags:
+        - Scheduler
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SchedulePostRequest"
+      responses:
+        "201":
+          description: Post scheduled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledPostResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/scheduled-posts/{postId}:
+    patch:
+      summary: Reschedule or Update Caption of Scheduled Post
+      tags:
+        - Scheduler
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateScheduleRequest"
+      responses:
+        "200":
+          description: Updated post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledPostResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      summary: Delete Scheduled Post (Owner/Admin)
+      tags:
+        - Scheduler
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          $ref: "#/components/schemas/MessageResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/scheduled-posts/{postId}/publish-now:
+    post:
+      summary: Immediately Publish Scheduled Post
+      tags:
+        - Scheduler
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Publish execution result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledPostResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ErrorResponse"
+
 components:
   securitySchemes:
     BearerAuth:
@@ -1824,3 +2120,208 @@ components:
           type: boolean
         data:
           $ref: "#/components/schemas/WorkspaceAIConfigDTO"
+
+    SocialAccountDTO:
+      type: object
+      required:
+        - id
+        - workspaceId
+        - platform
+        - accountId
+        - accountName
+        - healthStatus
+        - connectedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        platform:
+          type: string
+          enum: [meta, instagram, google_ads, whatsapp]
+        accountId:
+          type: string
+        accountName:
+          type: string
+        healthStatus:
+          type: string
+          enum: [healthy, expiring_soon, expired]
+        daysUntilExpiry:
+          type: integer
+        tokenExpiresAt:
+          type: string
+          format: date-time
+        connectedAt:
+          type: string
+          format: date-time
+        lastRefreshedAt:
+          type: string
+          format: date-time
+
+    ConnectAccountRequest:
+      type: object
+      required:
+        - platform
+        - accountId
+        - accountName
+        - accessToken
+      properties:
+        platform:
+          type: string
+          enum: [meta, instagram, google_ads, whatsapp]
+        accountId:
+          type: string
+        accountName:
+          type: string
+        accessToken:
+          type: string
+          minLength: 8
+        refreshToken:
+          type: string
+        expiresInDays:
+          type: integer
+        tokenExpiresAt:
+          type: string
+          format: date-time
+
+    RefreshAccountRequest:
+      type: object
+      required:
+        - accessToken
+      properties:
+        accessToken:
+          type: string
+          minLength: 8
+        refreshToken:
+          type: string
+        expiresInDays:
+          type: integer
+
+    SocialAccountResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/SocialAccountDTO"
+
+    SocialAccountListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/SocialAccountDTO"
+
+    ScheduledPostDTO:
+      type: object
+      required:
+        - id
+        - workspaceId
+        - creativeId
+        - platforms
+        - scheduledFor
+        - retryCount
+        - status
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        creativeId:
+          type: string
+          format: uuid
+        socialAccountId:
+          type: string
+          format: uuid
+        platforms:
+          type: array
+          items:
+            type: string
+            enum: [meta, instagram, whatsapp]
+        scheduledFor:
+          type: string
+          format: date-time
+        captionOverride:
+          type: string
+        externalPostId:
+          type: string
+        retryCount:
+          type: integer
+        nextRetryAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [scheduled, publishing, published, failed]
+        publishedAt:
+          type: string
+          format: date-time
+        errorLog:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    SchedulePostRequest:
+      type: object
+      required:
+        - creativeId
+        - platforms
+        - scheduledFor
+      properties:
+        creativeId:
+          type: string
+          format: uuid
+        socialAccountId:
+          type: string
+          format: uuid
+        platforms:
+          type: array
+          items:
+            type: string
+            enum: [meta, instagram, whatsapp]
+        scheduledFor:
+          type: string
+          format: date-time
+        captionOverride:
+          type: string
+
+    UpdateScheduleRequest:
+      type: object
+      properties:
+        platforms:
+          type: array
+          items:
+            type: string
+            enum: [meta, instagram, whatsapp]
+        scheduledFor:
+          type: string
+          format: date-time
+        captionOverride:
+          type: string
+
+    ScheduledPostResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/ScheduledPostDTO"
+
+    ScheduledPostListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScheduledPostDTO"
