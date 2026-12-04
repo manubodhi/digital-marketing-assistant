@@ -106,10 +106,10 @@ flowchart LR
 
 ---
 
-### Milestone 7: Multi-Channel Paid Ad Launcher
-- [ ] **TASK-7.1**: Implement `backend/internal/campaigns` behind `TenantGuard` supporting **Meta Ads** (Traffic, Lead Gen), **Google Ads** (Search & PMax), and **WhatsApp Ads / Click-to-WhatsApp** (greeting templates).
-- [ ] **TASK-7.2**: Build Campaign Builder, budget/audience selector, and pause/resume controls in `routes/(dashboard)/[workspaceId]/campaigns/+page.svelte` (`campaigns.svelte.ts`).
-- [ ] **TASK-7.3**: Add provider mock contract tests, Vitest tests, Playwright E2E tests, and security audit.
+### Milestone 7: Multi-Channel Paid Ad Launcher (COMPLETE)
+- [x] **TASK-7.1**: Implement `backend/internal/campaigns` behind `TenantGuard` supporting **Meta Ads** (Traffic, Lead Gen), **Google Ads** (Search & PMax), and **WhatsApp Ads / Click-to-WhatsApp** (greeting templates) + migration `007_campaigns_targeting.sql`.
+- [x] **TASK-7.2**: Build Campaign Builder, budget/audience selector, and pause/resume controls in `routes/(dashboard)/[workspaceId]/campaigns/+page.svelte` (`campaigns.svelte.ts`).
+- [x] **TASK-7.3**: Add provider mock contract tests, Vitest tests, Playwright E2E tests, and security audit.
 
 ---
 

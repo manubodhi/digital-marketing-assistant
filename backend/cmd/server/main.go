@@ -14,8 +14,10 @@ import (
 	"github.com/go-chi/cors"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/auth"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/brandkit"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/campaigns"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/connections"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/creative"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/ads"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/ai"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/config"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/platform/database"
@@ -112,6 +114,14 @@ func main() {
 	workerCtx, cancelWorkers := context.WithCancel(ctx)
 	defer cancelWorkers()
 	go schedService.StartWorker(workerCtx, 15*time.Second)
+
+	adLauncher, err := ads.NewLauncherFromConfig(cfg.Integrations.Social, nil)
+	if err != nil && !errors.Is(err, ads.ErrAdsDisabled) {
+		log.Fatalf("Fatal: Failed to initialize ad launcher: %v", err)
+	}
+	campRepo := campaigns.NewRepository(pool)
+	campService := campaigns.NewService(campRepo, creativeRepo, connService, adLauncher)
+	campHandler := campaigns.NewHandler(campService)
 
 	// 5. HTTP Router
 	r := chi.NewRouter()
@@ -210,6 +220,7 @@ func main() {
 					r.Post("/scheduled-posts", schedHandler.Schedule)
 					r.Patch("/scheduled-posts/{postId}", schedHandler.UpdateSchedule)
 					r.Post("/scheduled-posts/{postId}/publish-now", schedHandler.PublishNow)
+					r.Get("/campaigns", campHandler.List)
 
 					r.Group(func(r chi.Router) {
 						r.Use(middleware.RequireRoles("owner", "admin"))
@@ -222,6 +233,11 @@ func main() {
 						r.Post("/connections/{connectionId}/refresh", connHandler.Refresh)
 						r.Delete("/connections/{connectionId}", connHandler.Disconnect)
 						r.Delete("/scheduled-posts/{postId}", schedHandler.Delete)
+						r.Post("/campaigns", campHandler.Create)
+						r.Post("/campaigns/{campaignId}/launch", campHandler.Launch)
+						r.Post("/campaigns/{campaignId}/pause", campHandler.Pause)
+						r.Post("/campaigns/{campaignId}/resume", campHandler.Resume)
+						r.Delete("/campaigns/{campaignId}", campHandler.Delete)
 						r.Get("/invitations", workspaceHandler.ListInvitations)
 						r.Post("/invitations", workspaceHandler.CreateInvitation)
 						r.Delete("/invitations/{invitationId}", workspaceHandler.RevokeInvitation)

@@ -44,6 +44,9 @@ export type RefreshAccountRequest = components['schemas']['RefreshAccountRequest
 export type ScheduledPostDTO = components['schemas']['ScheduledPostDTO'];
 export type SchedulePostRequest = components['schemas']['SchedulePostRequest'];
 export type UpdateScheduleRequest = components['schemas']['UpdateScheduleRequest'];
+export type CampaignTargetingDTO = components['schemas']['CampaignTargetingDTO'];
+export type CampaignDTO = components['schemas']['CampaignDTO'];
+export type CreateCampaignRequest = components['schemas']['CreateCampaignRequest'];
 export type MessageData = components['schemas']['MessageResponse']['data'];
 
 interface APIEnvelope<T> {
@@ -649,6 +652,78 @@ export class APIClient {
 	async deleteScheduledPost(workspaceId: string, postId: string): Promise<MessageData> {
 		return this.request<MessageData>(
 			`/workspaces/${encodeURIComponent(workspaceId)}/scheduled-posts/${encodeURIComponent(postId)}`,
+			{
+				method: 'DELETE',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async listCampaigns(workspaceId: string): Promise<CampaignDTO[]> {
+		return this.request<CampaignDTO[]>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/campaigns`,
+			{
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async createCampaign(workspaceId: string, body: CreateCampaignRequest): Promise<CampaignDTO> {
+		return this.request<CampaignDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/campaigns`,
+			{
+				method: 'POST',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				},
+				body: JSON.stringify(body)
+			}
+		);
+	}
+
+	async launchCampaign(workspaceId: string, campaignId: string): Promise<CampaignDTO> {
+		return this.request<CampaignDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/campaigns/${encodeURIComponent(campaignId)}/launch`,
+			{
+				method: 'POST',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async pauseCampaign(workspaceId: string, campaignId: string): Promise<CampaignDTO> {
+		return this.request<CampaignDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/campaigns/${encodeURIComponent(campaignId)}/pause`,
+			{
+				method: 'POST',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async resumeCampaign(workspaceId: string, campaignId: string): Promise<CampaignDTO> {
+		return this.request<CampaignDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/campaigns/${encodeURIComponent(campaignId)}/resume`,
+			{
+				method: 'POST',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async deleteCampaign(workspaceId: string, campaignId: string): Promise<MessageData> {
+		return this.request<MessageData>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/campaigns/${encodeURIComponent(campaignId)}`,
 			{
 				method: 'DELETE',
 				headers: {
