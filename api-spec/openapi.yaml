@@ -1524,6 +1524,316 @@ paths:
         "404":
           $ref: "#/components/responses/ErrorResponse"
 
+  /webhooks/meta/leads:
+    get:
+      summary: Verify Meta Lead Form Webhook Subscription
+      tags:
+        - Webhooks
+      parameters:
+        - name: hub.mode
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: hub.verify_token
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: hub.challenge
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Echoes hub.challenge
+          content:
+            text/plain:
+              schema:
+                type: string
+    post:
+      summary: Receive Meta Instant Lead Form Webhook
+      tags:
+        - Webhooks
+      parameters:
+        - name: X-Hub-Signature-256
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookProcessResponse"
+
+  /workspaces/{workspaceId}/leads:
+    get:
+      summary: List Workspace Leads
+      tags:
+        - Leads
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [new, contacted, qualified, converted, lost]
+        - name: source
+          in: query
+          schema:
+            type: string
+            enum: [meta_lead_form, whatsapp, google_ads, manual]
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadListResponse"
+    post:
+      summary: Create Lead Manually (Owner/Admin)
+      tags:
+        - Leads
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLeadRequest"
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadResponse"
+
+  /workspaces/{workspaceId}/leads/export:
+    get:
+      summary: Export Workspace Leads as CSV
+      tags:
+        - Leads
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: source
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            text/csv:
+              schema:
+                type: string
+
+  /workspaces/{workspaceId}/leads/{leadId}:
+    get:
+      summary: Get Lead Detail and Activity Timeline
+      tags:
+        - Leads
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: leadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadDetailResponse"
+    patch:
+      summary: Update Lead Pipeline Status or Notes (Owner/Admin)
+      tags:
+        - Leads
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: leadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateLeadRequest"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadResponse"
+    delete:
+      summary: Delete Lead (Owner/Admin)
+      tags:
+        - Leads
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: leadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Lead deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+
+  /workspaces/{workspaceId}/leads/{leadId}/whatsapp:
+    post:
+      summary: Send WhatsApp Message to Lead (Owner/Admin)
+      tags:
+        - Leads
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: leadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendWhatsAppRequest"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadActivityResponse"
+
+  /workspaces/{workspaceId}/whatsapp/auto-reply:
+    get:
+      summary: Get Workspace WhatsApp Auto-Reply Settings
+      tags:
+        - Leads
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatsAppAutoReplyResponse"
+    put:
+      summary: Update Workspace WhatsApp Auto-Reply Settings (Owner/Admin)
+      tags:
+        - Leads
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertWhatsAppAutoReplyRequest"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatsAppAutoReplyResponse"
+
 components:
   securitySchemes:
     BearerAuth:
@@ -2655,3 +2965,196 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CampaignDTO"
+
+    LeadDTO:
+      type: object
+      required: [id, workspaceId, source, fullName, email, phone, status, notes, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        campaignId:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [meta_lead_form, whatsapp, google_ads, manual]
+        externalLeadId:
+          type: string
+        fullName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        status:
+          type: string
+          enum: [new, contacted, qualified, converted, lost]
+        notes:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    LeadActivityDTO:
+      type: object
+      required: [id, leadId, activityType, description, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        leadId:
+          type: string
+          format: uuid
+        activityType:
+          type: string
+        description:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+
+    LeadDetailDTO:
+      type: object
+      required: [lead, activities]
+      properties:
+        lead:
+          $ref: "#/components/schemas/LeadDTO"
+        activities:
+          type: array
+          items:
+            $ref: "#/components/schemas/LeadActivityDTO"
+
+    WhatsAppAutoReplyDTO:
+      type: object
+      required: [workspaceId, isEnabled, triggerSource, greetingTemplate, notifyPhone]
+      properties:
+        workspaceId:
+          type: string
+          format: uuid
+        isEnabled:
+          type: boolean
+        triggerSource:
+          type: string
+          enum: [all, meta_lead_form, whatsapp, manual]
+        greetingTemplate:
+          type: string
+        notifyPhone:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateLeadRequest:
+      type: object
+      properties:
+        campaignId:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [meta_lead_form, whatsapp, google_ads, manual]
+        fullName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        notes:
+          type: string
+
+    UpdateLeadRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [new, contacted, qualified, converted, lost]
+        notes:
+          type: string
+
+    SendWhatsAppRequest:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+
+    UpsertWhatsAppAutoReplyRequest:
+      type: object
+      required: [isEnabled, triggerSource, greetingTemplate]
+      properties:
+        isEnabled:
+          type: boolean
+        triggerSource:
+          type: string
+          enum: [all, meta_lead_form, whatsapp, manual]
+        greetingTemplate:
+          type: string
+        notifyPhone:
+          type: string
+
+    WebhookProcessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+          properties:
+            processed:
+              type: integer
+            skipped:
+              type: integer
+            unmatched:
+              type: integer
+
+    LeadResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/LeadDTO"
+
+    LeadListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/LeadDTO"
+
+    LeadDetailResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/LeadDetailDTO"
+
+    LeadActivityResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/LeadActivityDTO"
+
+    WhatsAppAutoReplyResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/WhatsAppAutoReplyDTO"

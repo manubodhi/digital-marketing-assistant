@@ -43,6 +43,14 @@ export type ConnectAccountRequest = components['schemas']['ConnectAccountRequest
 export type RefreshAccountRequest = components['schemas']['RefreshAccountRequest'];
 export type ScheduledPostDTO = components['schemas']['ScheduledPostDTO'];
 export type SchedulePostRequest = components['schemas']['SchedulePostRequest'];
+export type LeadDTO = components['schemas']['LeadDTO'];
+export type LeadActivityDTO = components['schemas']['LeadActivityDTO'];
+export type LeadDetailDTO = components['schemas']['LeadDetailDTO'];
+export type WhatsAppAutoReplyDTO = components['schemas']['WhatsAppAutoReplyDTO'];
+export type CreateLeadRequest = components['schemas']['CreateLeadRequest'];
+export type UpdateLeadRequest = components['schemas']['UpdateLeadRequest'];
+export type SendWhatsAppRequest = components['schemas']['SendWhatsAppRequest'];
+export type UpsertWhatsAppAutoReplyRequest = components['schemas']['UpsertWhatsAppAutoReplyRequest'];
 export type UpdateScheduleRequest = components['schemas']['UpdateScheduleRequest'];
 export type CampaignTargetingDTO = components['schemas']['CampaignTargetingDTO'];
 export type CampaignDTO = components['schemas']['CampaignDTO'];
@@ -729,6 +737,147 @@ export class APIClient {
 				headers: {
 					'X-Workspace-ID': workspaceId
 				}
+			}
+		);
+	}
+
+	async listLeads(
+		workspaceId: string,
+		filters?: { status?: string; source?: string; search?: string }
+	): Promise<LeadDTO[]> {
+		const params = new URLSearchParams();
+		if (filters?.status) params.set('status', filters.status);
+		if (filters?.source) params.set('source', filters.source);
+		if (filters?.search) params.set('search', filters.search);
+		const qs = params.toString();
+		return this.request<LeadDTO[]>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/leads${qs ? `?${qs}` : ''}`,
+			{
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async getLeadDetail(workspaceId: string, leadId: string): Promise<LeadDetailDTO> {
+		return this.request<LeadDetailDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/leads/${encodeURIComponent(leadId)}`,
+			{
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async createLead(workspaceId: string, body: CreateLeadRequest): Promise<LeadDTO> {
+		return this.request<LeadDTO>(`/workspaces/${encodeURIComponent(workspaceId)}/leads`, {
+			method: 'POST',
+			headers: {
+				'X-Workspace-ID': workspaceId
+			},
+			body: JSON.stringify(body)
+		});
+	}
+
+	async updateLead(
+		workspaceId: string,
+		leadId: string,
+		body: UpdateLeadRequest
+	): Promise<LeadDTO> {
+		return this.request<LeadDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/leads/${encodeURIComponent(leadId)}`,
+			{
+				method: 'PATCH',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				},
+				body: JSON.stringify(body)
+			}
+		);
+	}
+
+	async deleteLead(workspaceId: string, leadId: string): Promise<MessageData> {
+		return this.request<MessageData>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/leads/${encodeURIComponent(leadId)}`,
+			{
+				method: 'DELETE',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async sendLeadWhatsApp(
+		workspaceId: string,
+		leadId: string,
+		body: SendWhatsAppRequest
+	): Promise<LeadActivityDTO> {
+		return this.request<LeadActivityDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/leads/${encodeURIComponent(leadId)}/whatsapp`,
+			{
+				method: 'POST',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				},
+				body: JSON.stringify(body)
+			}
+		);
+	}
+
+	async exportLeadsCsv(
+		workspaceId: string,
+		filters?: { status?: string; source?: string; search?: string }
+	): Promise<string> {
+		const params = new URLSearchParams();
+		if (filters?.status) params.set('status', filters.status);
+		if (filters?.source) params.set('source', filters.source);
+		if (filters?.search) params.set('search', filters.search);
+		const qs = params.toString();
+		const headers: Record<string, string> = {
+			'X-Workspace-ID': workspaceId
+		};
+		if (this.token) {
+			headers['Authorization'] = `Bearer ${this.token}`;
+		}
+		const res = await fetch(
+			`${this.baseUrl}/workspaces/${encodeURIComponent(workspaceId)}/leads/export${qs ? `?${qs}` : ''}`,
+			{
+				headers,
+				credentials: 'include'
+			}
+		);
+		if (!res.ok) {
+			throw new Error(`Failed to export leads (${res.status})`);
+		}
+		return res.text();
+	}
+
+	async getWhatsAppAutoReply(workspaceId: string): Promise<WhatsAppAutoReplyDTO> {
+		return this.request<WhatsAppAutoReplyDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/whatsapp/auto-reply`,
+			{
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async upsertWhatsAppAutoReply(
+		workspaceId: string,
+		body: UpsertWhatsAppAutoReplyRequest
+	): Promise<WhatsAppAutoReplyDTO> {
+		return this.request<WhatsAppAutoReplyDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/whatsapp/auto-reply`,
+			{
+				method: 'PUT',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				},
+				body: JSON.stringify(body)
 			}
 		);
 	}

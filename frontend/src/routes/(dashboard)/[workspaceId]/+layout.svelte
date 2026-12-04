@@ -14,6 +14,7 @@
 		Megaphone,
 		CalendarDays,
 		Link2,
+		MessageSquare,
 		Users,
 		ShieldCheck,
 		LogOut,
@@ -132,6 +133,17 @@
 			>
 				<Megaphone class="w-4 h-4" />
 				<span>Paid Ads</span>
+			</a>
+
+			<a
+				href="/{wsId}/leads"
+				aria-current={currentPath.includes('/leads') ? 'page' : undefined}
+				class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors {currentPath.includes('/leads')
+					? 'bg-muted text-foreground'
+					: 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
+			>
+				<MessageSquare class="w-4 h-4" />
+				<span>Leads CRM</span>
 			</a>
 
 			<a

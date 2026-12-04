@@ -2106,6 +2106,371 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks/meta/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Verify Meta Lead Form Webhook Subscription */
+        get: {
+            parameters: {
+                query: {
+                    "hub.mode": string;
+                    "hub.verify_token": string;
+                    "hub.challenge": string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Echoes hub.challenge */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Receive Meta Instant Lead Form Webhook */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "X-Hub-Signature-256": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WebhookProcessResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Workspace Leads */
+        get: {
+            parameters: {
+                query?: {
+                    status?: "new" | "contacted" | "qualified" | "converted" | "lost";
+                    source?: "meta_lead_form" | "whatsapp" | "google_ads" | "manual";
+                    search?: string;
+                };
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LeadListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create Lead Manually (Owner/Admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateLeadRequest"];
+                };
+            };
+            responses: {
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LeadResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/leads/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Workspace Leads as CSV */
+        get: {
+            parameters: {
+                query?: {
+                    status?: string;
+                    source?: string;
+                    search?: string;
+                };
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/leads/{leadId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Lead Detail and Activity Timeline */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    leadId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LeadDetailResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Delete Lead (Owner/Admin) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    leadId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Lead deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            success?: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Update Lead Pipeline Status or Notes (Owner/Admin) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    leadId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateLeadRequest"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LeadResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/leads/{leadId}/whatsapp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send WhatsApp Message to Lead (Owner/Admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    leadId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SendWhatsAppRequest"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LeadActivityResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/whatsapp/auto-reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Workspace WhatsApp Auto-Reply Settings */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WhatsAppAutoReplyResponse"];
+                    };
+                };
+            };
+        };
+        /** Update Workspace WhatsApp Auto-Reply Settings (Owner/Admin) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpsertWhatsAppAutoReplyRequest"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WhatsAppAutoReplyResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2571,6 +2936,108 @@ export interface components {
         CampaignListResponse: {
             success?: boolean;
             data?: components["schemas"]["CampaignDTO"][];
+        };
+        LeadDTO: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workspaceId: string;
+            /** Format: uuid */
+            campaignId?: string;
+            /** @enum {string} */
+            source: "meta_lead_form" | "whatsapp" | "google_ads" | "manual";
+            externalLeadId?: string;
+            fullName: string;
+            email: string;
+            phone: string;
+            /** @enum {string} */
+            status: "new" | "contacted" | "qualified" | "converted" | "lost";
+            notes: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        LeadActivityDTO: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            leadId: string;
+            activityType: string;
+            description: string;
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            createdAt: string;
+        };
+        LeadDetailDTO: {
+            lead: components["schemas"]["LeadDTO"];
+            activities: components["schemas"]["LeadActivityDTO"][];
+        };
+        WhatsAppAutoReplyDTO: {
+            /** Format: uuid */
+            workspaceId: string;
+            isEnabled: boolean;
+            /** @enum {string} */
+            triggerSource: "all" | "meta_lead_form" | "whatsapp" | "manual";
+            greetingTemplate: string;
+            notifyPhone: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        CreateLeadRequest: {
+            /** Format: uuid */
+            campaignId?: string;
+            /** @enum {string} */
+            source?: "meta_lead_form" | "whatsapp" | "google_ads" | "manual";
+            fullName?: string;
+            email?: string;
+            phone?: string;
+            notes?: string;
+        };
+        UpdateLeadRequest: {
+            /** @enum {string} */
+            status?: "new" | "contacted" | "qualified" | "converted" | "lost";
+            notes?: string;
+        };
+        SendWhatsAppRequest: {
+            message: string;
+        };
+        UpsertWhatsAppAutoReplyRequest: {
+            isEnabled: boolean;
+            /** @enum {string} */
+            triggerSource: "all" | "meta_lead_form" | "whatsapp" | "manual";
+            greetingTemplate: string;
+            notifyPhone?: string;
+        };
+        WebhookProcessResponse: {
+            success?: boolean;
+            data?: {
+                processed?: number;
+                skipped?: number;
+                unmatched?: number;
+            };
+        };
+        LeadResponse: {
+            success?: boolean;
+            data?: components["schemas"]["LeadDTO"];
+        };
+        LeadListResponse: {
+            success?: boolean;
+            data?: components["schemas"]["LeadDTO"][];
+        };
+        LeadDetailResponse: {
+            success?: boolean;
+            data?: components["schemas"]["LeadDetailDTO"];
+        };
+        LeadActivityResponse: {
+            success?: boolean;
+            data?: components["schemas"]["LeadActivityDTO"];
+        };
+        WhatsAppAutoReplyResponse: {
+            success?: boolean;
+            data?: components["schemas"]["WhatsAppAutoReplyDTO"];
         };
     };
     responses: {
