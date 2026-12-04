@@ -1545,6 +1545,334 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Connected Social & Ad Accounts */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Connected workspace social/ad accounts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SocialAccountListResponse"];
+                    };
+                };
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+            };
+        };
+        put?: never;
+        /** Connect Social or Ad Account (Owner/Admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConnectAccountRequest"];
+                };
+            };
+            responses: {
+                /** @description Account connected cleanly */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SocialAccountResponse"];
+                    };
+                };
+                400: components["responses"]["ErrorResponse"];
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/connections/{connectionId}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Connected Account Token (Owner/Admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    connectionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RefreshAccountRequest"];
+                };
+            };
+            responses: {
+                /** @description Token refreshed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SocialAccountResponse"];
+                    };
+                };
+                400: components["responses"]["ErrorResponse"];
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+                404: components["responses"]["ErrorResponse"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/connections/{connectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnect Social or Ad Account (Owner/Admin) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    connectionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["schemas"]["MessageResponse"];
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+                404: components["responses"]["ErrorResponse"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/scheduled-posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Workspace Scheduled Posts */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Scheduled posts list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ScheduledPostListResponse"];
+                    };
+                };
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+            };
+        };
+        put?: never;
+        /** Schedule Creative Post */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SchedulePostRequest"];
+                };
+            };
+            responses: {
+                /** @description Post scheduled */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ScheduledPostResponse"];
+                    };
+                };
+                400: components["responses"]["ErrorResponse"];
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/scheduled-posts/{postId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Scheduled Post (Owner/Admin) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    postId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["schemas"]["MessageResponse"];
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+                404: components["responses"]["ErrorResponse"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Reschedule or Update Caption of Scheduled Post */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    postId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateScheduleRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated post */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ScheduledPostResponse"];
+                    };
+                };
+                400: components["responses"]["ErrorResponse"];
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+                404: components["responses"]["ErrorResponse"];
+            };
+        };
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/scheduled-posts/{postId}/publish-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Immediately Publish Scheduled Post */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    postId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Publish execution result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ScheduledPostResponse"];
+                    };
+                };
+                401: components["responses"]["ErrorResponse"];
+                403: components["responses"]["ErrorResponse"];
+                404: components["responses"]["ErrorResponse"];
+                409: components["responses"]["ErrorResponse"];
+                503: components["responses"]["ErrorResponse"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1860,6 +2188,98 @@ export interface components {
         WorkspaceAIConfigResponse: {
             success?: boolean;
             data?: components["schemas"]["WorkspaceAIConfigDTO"];
+        };
+        SocialAccountDTO: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workspaceId: string;
+            /** @enum {string} */
+            platform: "meta" | "instagram" | "google_ads" | "whatsapp";
+            accountId: string;
+            accountName: string;
+            /** @enum {string} */
+            healthStatus: "healthy" | "expiring_soon" | "expired";
+            daysUntilExpiry?: number;
+            /** Format: date-time */
+            tokenExpiresAt?: string;
+            /** Format: date-time */
+            connectedAt: string;
+            /** Format: date-time */
+            lastRefreshedAt?: string;
+        };
+        ConnectAccountRequest: {
+            /** @enum {string} */
+            platform: "meta" | "instagram" | "google_ads" | "whatsapp";
+            accountId: string;
+            accountName: string;
+            accessToken: string;
+            refreshToken?: string;
+            expiresInDays?: number;
+            /** Format: date-time */
+            tokenExpiresAt?: string;
+        };
+        RefreshAccountRequest: {
+            accessToken: string;
+            refreshToken?: string;
+            expiresInDays?: number;
+        };
+        SocialAccountResponse: {
+            success?: boolean;
+            data?: components["schemas"]["SocialAccountDTO"];
+        };
+        SocialAccountListResponse: {
+            success?: boolean;
+            data?: components["schemas"]["SocialAccountDTO"][];
+        };
+        ScheduledPostDTO: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workspaceId: string;
+            /** Format: uuid */
+            creativeId: string;
+            /** Format: uuid */
+            socialAccountId?: string;
+            platforms: ("meta" | "instagram" | "whatsapp")[];
+            /** Format: date-time */
+            scheduledFor: string;
+            captionOverride?: string;
+            externalPostId?: string;
+            retryCount: number;
+            /** Format: date-time */
+            nextRetryAt?: string;
+            /** @enum {string} */
+            status: "scheduled" | "publishing" | "published" | "failed";
+            /** Format: date-time */
+            publishedAt?: string;
+            errorLog?: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SchedulePostRequest: {
+            /** Format: uuid */
+            creativeId: string;
+            /** Format: uuid */
+            socialAccountId?: string;
+            platforms: ("meta" | "instagram" | "whatsapp")[];
+            /** Format: date-time */
+            scheduledFor: string;
+            captionOverride?: string;
+        };
+        UpdateScheduleRequest: {
+            platforms?: ("meta" | "instagram" | "whatsapp")[];
+            /** Format: date-time */
+            scheduledFor?: string;
+            captionOverride?: string;
+        };
+        ScheduledPostResponse: {
+            success?: boolean;
+            data?: components["schemas"]["ScheduledPostDTO"];
+        };
+        ScheduledPostListResponse: {
+            success?: boolean;
+            data?: components["schemas"]["ScheduledPostDTO"][];
         };
     };
     responses: {

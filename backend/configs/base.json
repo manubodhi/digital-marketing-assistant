@@ -24,6 +24,12 @@
       "imageModel": "imagen-3.0-generate-002",
       "videoMode": "disabled"
     },
+    "social": {
+      "mode": "disabled",
+      "metaGraphUrl": "https://graph.facebook.com/v21.0",
+      "whatsappGraphUrl": "https://graph.facebook.com/v21.0",
+      "googleAdsEndpoint": "https://googleads.googleapis.com/v17"
+    },
     "oauth": {
       "google": {
         "mode": "disabled",

@@ -13,6 +13,7 @@
 		Wand2,
 		Megaphone,
 		CalendarDays,
+		Link2,
 		Users,
 		ShieldCheck,
 		LogOut,
@@ -142,6 +143,17 @@
 			>
 				<CalendarDays class="w-4 h-4" />
 				<span>Social Calendar</span>
+			</a>
+
+			<a
+				href="/{wsId}/connections"
+				aria-current={currentPath.includes('/connections') ? 'page' : undefined}
+				class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors {currentPath.includes('/connections')
+					? 'bg-muted text-foreground'
+					: 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
+			>
+				<Link2 class="w-4 h-4" />
+				<span>Connections</span>
 			</a>
 
 			<a

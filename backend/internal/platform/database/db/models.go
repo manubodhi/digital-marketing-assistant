@@ -87,15 +87,20 @@ type RefreshTokenFamily struct {
 }
 
 type ScheduledPost struct {
-	ID           pgtype.UUID        `json:"id"`
-	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
-	CreativeID   pgtype.UUID        `json:"creative_id"`
-	Platforms    []string           `json:"platforms"`
-	ScheduledFor pgtype.Timestamptz `json:"scheduled_for"`
-	Status       string             `json:"status"`
-	PublishedAt  pgtype.Timestamptz `json:"published_at"`
-	ErrorLog     pgtype.Text        `json:"error_log"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	ID              pgtype.UUID        `json:"id"`
+	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
+	CreativeID      pgtype.UUID        `json:"creative_id"`
+	Platforms       []string           `json:"platforms"`
+	ScheduledFor    pgtype.Timestamptz `json:"scheduled_for"`
+	Status          string             `json:"status"`
+	PublishedAt     pgtype.Timestamptz `json:"published_at"`
+	ErrorLog        pgtype.Text        `json:"error_log"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	SocialAccountID pgtype.UUID        `json:"social_account_id"`
+	CaptionOverride pgtype.Text        `json:"caption_override"`
+	ExternalPostID  pgtype.Text        `json:"external_post_id"`
+	RetryCount      int32              `json:"retry_count"`
+	NextRetryAt     pgtype.Timestamptz `json:"next_retry_at"`
 }
 
 type SocialAccount struct {
@@ -108,6 +113,9 @@ type SocialAccount struct {
 	RefreshTokenEnc pgtype.Text        `json:"refresh_token_enc"`
 	TokenExpiresAt  pgtype.Timestamptz `json:"token_expires_at"`
 	ConnectedAt     pgtype.Timestamptz `json:"connected_at"`
+	Status          string             `json:"status"`
+	LastRefreshedAt pgtype.Timestamptz `json:"last_refreshed_at"`
+	Metadata        []byte             `json:"metadata"`
 }
 
 type User struct {

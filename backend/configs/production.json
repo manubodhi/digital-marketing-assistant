@@ -5,6 +5,9 @@
       "provider": "gemini",
       "videoMode": "disabled"
     },
+    "social": {
+      "mode": "disabled"
+    },
     "oauth": {
       "google": {
         "mode": "disabled"

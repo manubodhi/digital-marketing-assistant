@@ -24,11 +24,14 @@ type Querier interface {
 	CreateOAuthUser(ctx context.Context, arg CreateOAuthUserParams) (User, error)
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateRefreshTokenFamily(ctx context.Context, arg CreateRefreshTokenFamilyParams) (RefreshTokenFamily, error)
+	CreateScheduledPost(ctx context.Context, arg CreateScheduledPostParams) (ScheduledPost, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateUserIdentity(ctx context.Context, arg CreateUserIdentityParams) (UserIdentity, error)
 	CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error)
 	CreateWorkspaceInvitation(ctx context.Context, arg CreateWorkspaceInvitationParams) (WorkspaceInvitation, error)
 	DeleteCreative(ctx context.Context, arg DeleteCreativeParams) (int64, error)
+	DeleteScheduledPost(ctx context.Context, arg DeleteScheduledPostParams) (int64, error)
+	DeleteSocialAccount(ctx context.Context, arg DeleteSocialAccountParams) (int64, error)
 	DeleteUserBackupCodes(ctx context.Context, userID pgtype.UUID) error
 	DeleteUserIdentityByProvider(ctx context.Context, arg DeleteUserIdentityByProviderParams) (int64, error)
 	DeleteWorkspaceAIConfig(ctx context.Context, workspaceID pgtype.UUID) (int64, error)
@@ -37,6 +40,9 @@ type Querier interface {
 	GetBrandKitByWorkspaceID(ctx context.Context, workspaceID pgtype.UUID) (BrandKit, error)
 	GetCreativeByID(ctx context.Context, arg GetCreativeByIDParams) (Creative, error)
 	GetRefreshTokenWithFamilyByHash(ctx context.Context, tokenHash string) (GetRefreshTokenWithFamilyByHashRow, error)
+	GetScheduledPostByID(ctx context.Context, arg GetScheduledPostByIDParams) (ScheduledPost, error)
+	GetSocialAccountByID(ctx context.Context, arg GetSocialAccountByIDParams) (SocialAccount, error)
+	GetSocialAccountByWorkspacePlatform(ctx context.Context, arg GetSocialAccountByWorkspacePlatformParams) (SocialAccount, error)
 	GetUserByEmail(ctx context.Context, lower string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 	GetUserEmailByID(ctx context.Context, id pgtype.UUID) (string, error)
@@ -49,11 +55,18 @@ type Querier interface {
 	InvalidatePendingWorkspaceInvitations(ctx context.Context, arg InvalidatePendingWorkspaceInvitationsParams) error
 	InvalidateUserVerificationTokens(ctx context.Context, arg InvalidateUserVerificationTokensParams) error
 	ListCreativesByWorkspace(ctx context.Context, arg ListCreativesByWorkspaceParams) ([]Creative, error)
+	ListDueScheduledPosts(ctx context.Context, limit int32) ([]ScheduledPost, error)
 	ListPendingWorkspaceInvitations(ctx context.Context, workspaceID pgtype.UUID) ([]ListPendingWorkspaceInvitationsRow, error)
+	ListScheduledPostsByWorkspace(ctx context.Context, workspaceID pgtype.UUID) ([]ScheduledPost, error)
+	ListSocialAccountsByWorkspace(ctx context.Context, workspaceID pgtype.UUID) ([]SocialAccount, error)
 	ListUserIdentitiesByUserID(ctx context.Context, userID pgtype.UUID) ([]UserIdentity, error)
 	ListUserWorkspaces(ctx context.Context, userID pgtype.UUID) ([]ListUserWorkspacesRow, error)
 	ListWorkspaceMembers(ctx context.Context, workspaceID pgtype.UUID) ([]ListWorkspaceMembersRow, error)
+	MarkScheduledPostPublished(ctx context.Context, arg MarkScheduledPostPublishedParams) (ScheduledPost, error)
+	MarkScheduledPostPublishing(ctx context.Context, arg MarkScheduledPostPublishingParams) (int64, error)
+	MarkScheduledPostRetryOrFailed(ctx context.Context, arg MarkScheduledPostRetryOrFailedParams) (ScheduledPost, error)
 	MarkUserEmailVerified(ctx context.Context, id pgtype.UUID) error
+	RefreshSocialAccountToken(ctx context.Context, arg RefreshSocialAccountTokenParams) (SocialAccount, error)
 	RemoveWorkspaceMember(ctx context.Context, arg RemoveWorkspaceMemberParams) (int64, error)
 	RevokeAllUserTokenFamilies(ctx context.Context, userID pgtype.UUID) error
 	RevokeRefreshTokenFamily(ctx context.Context, id pgtype.UUID) error
@@ -61,9 +74,11 @@ type Querier interface {
 	SetUserPendingTOTPSecret(ctx context.Context, arg SetUserPendingTOTPSecretParams) error
 	UpdateBrandKitLogo(ctx context.Context, arg UpdateBrandKitLogoParams) error
 	UpdateCreativeStatusAndAssets(ctx context.Context, arg UpdateCreativeStatusAndAssetsParams) (Creative, error)
+	UpdateScheduledPostSchedule(ctx context.Context, arg UpdateScheduledPostScheduleParams) (ScheduledPost, error)
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 	UpdateWorkspaceMemberRole(ctx context.Context, arg UpdateWorkspaceMemberRoleParams) (WorkspaceMember, error)
 	UpsertBrandKit(ctx context.Context, arg UpsertBrandKitParams) (BrandKit, error)
+	UpsertSocialAccount(ctx context.Context, arg UpsertSocialAccountParams) (SocialAccount, error)
 	UpsertWorkspaceAIConfig(ctx context.Context, arg UpsertWorkspaceAIConfigParams) (WorkspaceAiConfig, error)
 	VerifyUserEmail(ctx context.Context, id pgtype.UUID) error
 }

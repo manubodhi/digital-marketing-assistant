@@ -38,6 +38,12 @@ export type GenerateCreativeRequest = components['schemas']['GenerateCreativeReq
 export type CreativeDTO = components['schemas']['CreativeDTO'];
 export type WorkspaceAIConfigDTO = components['schemas']['WorkspaceAIConfigDTO'];
 export type UpsertWorkspaceAIConfigRequest = components['schemas']['UpsertWorkspaceAIConfigRequest'];
+export type SocialAccountDTO = components['schemas']['SocialAccountDTO'];
+export type ConnectAccountRequest = components['schemas']['ConnectAccountRequest'];
+export type RefreshAccountRequest = components['schemas']['RefreshAccountRequest'];
+export type ScheduledPostDTO = components['schemas']['ScheduledPostDTO'];
+export type SchedulePostRequest = components['schemas']['SchedulePostRequest'];
+export type UpdateScheduleRequest = components['schemas']['UpdateScheduleRequest'];
 export type MessageData = components['schemas']['MessageResponse']['data'];
 
 interface APIEnvelope<T> {
@@ -522,6 +528,127 @@ export class APIClient {
 	async deleteWorkspaceAIConfig(workspaceId: string): Promise<MessageData> {
 		return this.request<MessageData>(
 			`/workspaces/${encodeURIComponent(workspaceId)}/ai-config`,
+			{
+				method: 'DELETE',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async listConnections(workspaceId: string): Promise<SocialAccountDTO[]> {
+		return this.request<SocialAccountDTO[]>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/connections`,
+			{
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async connectAccount(
+		workspaceId: string,
+		body: ConnectAccountRequest
+	): Promise<SocialAccountDTO> {
+		return this.request<SocialAccountDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/connections`,
+			{
+				method: 'POST',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				},
+				body: JSON.stringify(body)
+			}
+		);
+	}
+
+	async refreshConnection(
+		workspaceId: string,
+		connectionId: string,
+		body: RefreshAccountRequest
+	): Promise<SocialAccountDTO> {
+		return this.request<SocialAccountDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/connections/${encodeURIComponent(connectionId)}/refresh`,
+			{
+				method: 'POST',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				},
+				body: JSON.stringify(body)
+			}
+		);
+	}
+
+	async disconnectAccount(workspaceId: string, connectionId: string): Promise<MessageData> {
+		return this.request<MessageData>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/connections/${encodeURIComponent(connectionId)}`,
+			{
+				method: 'DELETE',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async listScheduledPosts(workspaceId: string): Promise<ScheduledPostDTO[]> {
+		return this.request<ScheduledPostDTO[]>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/scheduled-posts`,
+			{
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async schedulePost(workspaceId: string, body: SchedulePostRequest): Promise<ScheduledPostDTO> {
+		return this.request<ScheduledPostDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/scheduled-posts`,
+			{
+				method: 'POST',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				},
+				body: JSON.stringify(body)
+			}
+		);
+	}
+
+	async updateScheduledPost(
+		workspaceId: string,
+		postId: string,
+		body: UpdateScheduleRequest
+	): Promise<ScheduledPostDTO> {
+		return this.request<ScheduledPostDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/scheduled-posts/${encodeURIComponent(postId)}`,
+			{
+				method: 'PATCH',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				},
+				body: JSON.stringify(body)
+			}
+		);
+	}
+
+	async publishScheduledPostNow(workspaceId: string, postId: string): Promise<ScheduledPostDTO> {
+		return this.request<ScheduledPostDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/scheduled-posts/${encodeURIComponent(postId)}/publish-now`,
+			{
+				method: 'POST',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async deleteScheduledPost(workspaceId: string, postId: string): Promise<MessageData> {
+		return this.request<MessageData>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/scheduled-posts/${encodeURIComponent(postId)}`,
 			{
 				method: 'DELETE',
 				headers: {
