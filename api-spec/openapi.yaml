@@ -1326,6 +1326,204 @@ paths:
         "503":
           $ref: "#/components/responses/ErrorResponse"
 
+  /workspaces/{workspaceId}/campaigns:
+    get:
+      summary: List Workspace Paid Ad Campaigns
+      tags:
+        - Campaigns
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Paid ad campaigns
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignListResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+    post:
+      summary: Create or Launch Multi-Channel Paid Ad Campaign (Owner/Admin)
+      tags:
+        - Campaigns
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCampaignRequest"
+      responses:
+        "201":
+          description: Campaign created or launched
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/campaigns/{campaignId}/launch:
+    post:
+      summary: Launch Draft or Paused Campaign (Owner/Admin)
+      tags:
+        - Campaigns
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignResponse"
+          description: Launched campaign
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/campaigns/{campaignId}/pause:
+    post:
+      summary: Pause Active Campaign (Owner/Admin)
+      tags:
+        - Campaigns
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignResponse"
+          description: Paused campaign
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/campaigns/{campaignId}/resume:
+    post:
+      summary: Resume Paused Campaign (Owner/Admin)
+      tags:
+        - Campaigns
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignResponse"
+          description: Resumed campaign
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /workspaces/{workspaceId}/campaigns/{campaignId}:
+    delete:
+      summary: Delete Campaign (Owner/Admin)
+      tags:
+        - Campaigns
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          $ref: "#/components/schemas/MessageResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
 components:
   securitySchemes:
     BearerAuth:
@@ -2325,3 +2523,135 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ScheduledPostDTO"
+
+    CampaignTargetingDTO:
+      type: object
+      properties:
+        locations:
+          type: array
+          items:
+            type: string
+        ageMin:
+          type: integer
+        ageMax:
+          type: integer
+        keywords:
+          type: array
+          items:
+            type: string
+        whatsappGreeting:
+          type: string
+
+    CampaignMetricsDTO:
+      type: object
+      required:
+        - spend
+        - impressions
+        - clicks
+        - leads
+      properties:
+        spend:
+          type: number
+        impressions:
+          type: integer
+        clicks:
+          type: integer
+        leads:
+          type: integer
+
+    CampaignDTO:
+      type: object
+      required:
+        - id
+        - workspaceId
+        - channel
+        - objective
+        - campaignName
+        - dailyBudget
+        - status
+        - targeting
+        - metrics
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum: [meta, google, whatsapp]
+        objective:
+          type: string
+        externalCampaignId:
+          type: string
+        campaignName:
+          type: string
+        dailyBudget:
+          type: number
+        status:
+          type: string
+          enum: [draft, active, paused, completed]
+        creativeId:
+          type: string
+          format: uuid
+        socialAccountId:
+          type: string
+          format: uuid
+        targeting:
+          $ref: "#/components/schemas/CampaignTargetingDTO"
+        metrics:
+          $ref: "#/components/schemas/CampaignMetricsDTO"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateCampaignRequest:
+      type: object
+      required:
+        - channel
+        - campaignName
+        - dailyBudget
+      properties:
+        channel:
+          type: string
+          enum: [meta, google, whatsapp]
+        objective:
+          type: string
+        campaignName:
+          type: string
+        dailyBudget:
+          type: number
+        creativeId:
+          type: string
+          format: uuid
+        socialAccountId:
+          type: string
+          format: uuid
+        targeting:
+          $ref: "#/components/schemas/CampaignTargetingDTO"
+        launchNow:
+          type: boolean
+
+    CampaignResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/CampaignDTO"
+
+    CampaignListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/CampaignDTO"
