@@ -2757,6 +2757,204 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/analytics/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Unified Analytics Overview & AI Recommendations */
+        get: {
+            parameters: {
+                query?: {
+                    days?: number;
+                    channel?: "meta" | "google" | "whatsapp" | "organic" | "leads";
+                };
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnalyticsOverviewResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/analytics/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Workspace Metrics & Run AI Optimizer (Owner/Admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            success?: boolean;
+                            data?: {
+                                recommendationsCreated?: number;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/analytics/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Analytics Report as CSV */
+        get: {
+            parameters: {
+                query?: {
+                    days?: number;
+                    channel?: string;
+                };
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/analytics/recommendations/{recommendationId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve AI Optimizer Recommendation (Owner/Admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    recommendationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AIRecommendationResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/analytics/recommendations/{recommendationId}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dismiss AI Optimizer Recommendation (Owner/Admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    recommendationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AIRecommendationResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3393,6 +3591,81 @@ export interface components {
         SEOArticleListResponse: {
             success?: boolean;
             data?: components["schemas"]["SEOArticleDTO"][];
+        };
+        OverviewKPIsDTO: {
+            totalSpend: number;
+            impressions: number;
+            clicks: number;
+            ctr: number;
+            leadsCount: number;
+            cpl: number;
+            conversions: number;
+            revenue: number;
+            roas: number;
+            engagement: number;
+            activeCampaigns: number;
+            scheduledPosts: number;
+            totalCrmLeads: number;
+        };
+        DailyMetricDTO: {
+            date: string;
+            channel: string;
+            spend: number;
+            impressions: number;
+            clicks: number;
+            leadsCount: number;
+            conversions: number;
+            revenue: number;
+            engagement: number;
+        };
+        ChannelBreakdownDTO: {
+            channel: string;
+            spend: number;
+            impressions: number;
+            clicks: number;
+            ctr: number;
+            leadsCount: number;
+            cpl: number;
+            revenue: number;
+            roas: number;
+            engagement: number;
+        };
+        AIRecommendationDTO: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workspaceId: string;
+            /** Format: uuid */
+            campaignId?: string;
+            category: string;
+            /** @enum {string} */
+            severity: "low" | "medium" | "high";
+            title: string;
+            rationale: string;
+            suggestedAction: string;
+            autoApplyRule: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "dismissed" | "applied";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+        };
+        AnalyticsOverviewDTO: {
+            days: number;
+            channel?: string;
+            kpis: components["schemas"]["OverviewKPIsDTO"];
+            dailySeries: components["schemas"]["DailyMetricDTO"][];
+            channelSummary: components["schemas"]["ChannelBreakdownDTO"][];
+            recommendations: components["schemas"]["AIRecommendationDTO"][];
+        };
+        AnalyticsOverviewResponse: {
+            success?: boolean;
+            data?: components["schemas"]["AnalyticsOverviewDTO"];
+        };
+        AIRecommendationResponse: {
+            success?: boolean;
+            data?: components["schemas"]["AIRecommendationDTO"];
         };
     };
     responses: {

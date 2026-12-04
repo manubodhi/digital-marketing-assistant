@@ -57,6 +57,11 @@ export type SEOArticleDTO = components['schemas']['SEOArticleDTO'];
 export type ScoutKeywordsRequest = components['schemas']['ScoutKeywordsRequest'];
 export type GenerateSEOArticleRequest = components['schemas']['GenerateSEOArticleRequest'];
 export type UpdateSEOArticleRequest = components['schemas']['UpdateSEOArticleRequest'];
+export type OverviewKPIsDTO = components['schemas']['OverviewKPIsDTO'];
+export type DailyMetricDTO = components['schemas']['DailyMetricDTO'];
+export type ChannelBreakdownDTO = components['schemas']['ChannelBreakdownDTO'];
+export type AIRecommendationDTO = components['schemas']['AIRecommendationDTO'];
+export type AnalyticsOverviewDTO = components['schemas']['AnalyticsOverviewDTO'];
 export type UpdateScheduleRequest = components['schemas']['UpdateScheduleRequest'];
 export type CampaignTargetingDTO = components['schemas']['CampaignTargetingDTO'];
 export type CampaignDTO = components['schemas']['CampaignDTO'];
@@ -981,6 +986,91 @@ export class APIClient {
 				}
 			}
 		);
+	}
+
+	async getAnalyticsOverview(
+		workspaceId: string,
+		days = 30,
+		channel?: string
+	): Promise<AnalyticsOverviewDTO> {
+		const params = new URLSearchParams({ days: String(days) });
+		if (channel) params.set('channel', channel);
+		return this.request<AnalyticsOverviewDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/analytics/overview?${params.toString()}`,
+			{
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async syncAnalytics(workspaceId: string): Promise<{ recommendationsCreated: number }> {
+		return this.request<{ recommendationsCreated: number }>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/analytics/sync`,
+			{
+				method: 'POST',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async approveRecommendation(
+		workspaceId: string,
+		recommendationId: string
+	): Promise<AIRecommendationDTO> {
+		return this.request<AIRecommendationDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/analytics/recommendations/${encodeURIComponent(recommendationId)}/approve`,
+			{
+				method: 'POST',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async dismissRecommendation(
+		workspaceId: string,
+		recommendationId: string
+	): Promise<AIRecommendationDTO> {
+		return this.request<AIRecommendationDTO>(
+			`/workspaces/${encodeURIComponent(workspaceId)}/analytics/recommendations/${encodeURIComponent(recommendationId)}/dismiss`,
+			{
+				method: 'POST',
+				headers: {
+					'X-Workspace-ID': workspaceId
+				}
+			}
+		);
+	}
+
+	async exportAnalyticsCsv(
+		workspaceId: string,
+		days = 30,
+		channel?: string
+	): Promise<string> {
+		const params = new URLSearchParams({ days: String(days) });
+		if (channel) params.set('channel', channel);
+		const headers: Record<string, string> = {
+			'X-Workspace-ID': workspaceId
+		};
+		if (this.token) {
+			headers['Authorization'] = `Bearer ${this.token}`;
+		}
+		const res = await fetch(
+			`${this.baseUrl}/workspaces/${encodeURIComponent(workspaceId)}/analytics/export?${params.toString()}`,
+			{
+				headers,
+				credentials: 'include'
+			}
+		);
+		if (!res.ok) {
+			throw new Error(`Failed to export analytics (${res.status})`);
+		}
+		return res.text();
 	}
 }
 

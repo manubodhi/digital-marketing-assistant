@@ -18,6 +18,7 @@ type Querier interface {
 	ConsumeWorkspaceInvitation(ctx context.Context, tokenHash string) (WorkspaceInvitation, error)
 	CountUnusedBackupCodes(ctx context.Context, userID pgtype.UUID) (int64, error)
 	CountUserIdentitiesByUserID(ctx context.Context, userID pgtype.UUID) (int64, error)
+	CreateAIRecommendation(ctx context.Context, arg CreateAIRecommendationParams) (AiRecommendation, error)
 	CreateAuthVerificationToken(ctx context.Context, arg CreateAuthVerificationTokenParams) (AuthVerificationToken, error)
 	CreateBackupCode(ctx context.Context, arg CreateBackupCodeParams) error
 	CreateCampaign(ctx context.Context, arg CreateCampaignParams) (Campaign, error)
@@ -47,6 +48,7 @@ type Querier interface {
 	DisableUserTOTP(ctx context.Context, id pgtype.UUID) error
 	EnableUserTOTP(ctx context.Context, id pgtype.UUID) error
 	FindConnectedSocialAccountByPlatformAccountID(ctx context.Context, arg FindConnectedSocialAccountByPlatformAccountIDParams) (SocialAccount, error)
+	GetAIRecommendationByID(ctx context.Context, arg GetAIRecommendationByIDParams) (AiRecommendation, error)
 	GetBrandKitByWorkspaceID(ctx context.Context, workspaceID pgtype.UUID) (BrandKit, error)
 	GetCampaignByID(ctx context.Context, arg GetCampaignByIDParams) (Campaign, error)
 	GetCreativeByID(ctx context.Context, arg GetCreativeByIDParams) (Creative, error)
@@ -68,13 +70,17 @@ type Querier interface {
 	GetWorkspaceBySlug(ctx context.Context, slug string) (Workspace, error)
 	GetWorkspaceMembership(ctx context.Context, arg GetWorkspaceMembershipParams) (WorkspaceMember, error)
 	GetWorkspaceMembershipByEmail(ctx context.Context, arg GetWorkspaceMembershipByEmailParams) (WorkspaceMember, error)
+	GetWorkspaceOverviewCounts(ctx context.Context, workspaceID pgtype.UUID) (GetWorkspaceOverviewCountsRow, error)
 	InvalidatePendingWorkspaceInvitations(ctx context.Context, arg InvalidatePendingWorkspaceInvitationsParams) error
 	InvalidateUserVerificationTokens(ctx context.Context, arg InvalidateUserVerificationTokensParams) error
+	ListAIRecommendationsByWorkspace(ctx context.Context, workspaceID pgtype.UUID) ([]AiRecommendation, error)
+	ListAllWorkspaceIDs(ctx context.Context) ([]pgtype.UUID, error)
 	ListCampaignsByWorkspace(ctx context.Context, workspaceID pgtype.UUID) ([]Campaign, error)
 	ListCreativesByWorkspace(ctx context.Context, arg ListCreativesByWorkspaceParams) ([]Creative, error)
 	ListDueScheduledPosts(ctx context.Context, limit int32) ([]ScheduledPost, error)
 	ListLeadActivities(ctx context.Context, arg ListLeadActivitiesParams) ([]LeadActivity, error)
 	ListLeadsByWorkspace(ctx context.Context, arg ListLeadsByWorkspaceParams) ([]Lead, error)
+	ListMetricsByWorkspaceRange(ctx context.Context, arg ListMetricsByWorkspaceRangeParams) ([]CampaignMetricsDaily, error)
 	ListPendingWorkspaceInvitations(ctx context.Context, workspaceID pgtype.UUID) ([]ListPendingWorkspaceInvitationsRow, error)
 	ListSEOArticlesByWorkspace(ctx context.Context, workspaceID pgtype.UUID) ([]SeoArticle, error)
 	ListSEOKeywordsByWorkspace(ctx context.Context, workspaceID pgtype.UUID) ([]SeoKeyword, error)
@@ -93,6 +99,7 @@ type Querier interface {
 	RevokeRefreshTokenFamily(ctx context.Context, id pgtype.UUID) error
 	RevokeWorkspaceInvitation(ctx context.Context, arg RevokeWorkspaceInvitationParams) (int64, error)
 	SetUserPendingTOTPSecret(ctx context.Context, arg SetUserPendingTOTPSecretParams) error
+	UpdateAIRecommendationStatus(ctx context.Context, arg UpdateAIRecommendationStatusParams) (AiRecommendation, error)
 	UpdateBrandKitLogo(ctx context.Context, arg UpdateBrandKitLogoParams) error
 	UpdateCampaignLaunch(ctx context.Context, arg UpdateCampaignLaunchParams) (Campaign, error)
 	UpdateCampaignStatus(ctx context.Context, arg UpdateCampaignStatusParams) (Campaign, error)
@@ -103,6 +110,7 @@ type Querier interface {
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 	UpdateWorkspaceMemberRole(ctx context.Context, arg UpdateWorkspaceMemberRoleParams) (WorkspaceMember, error)
 	UpsertBrandKit(ctx context.Context, arg UpsertBrandKitParams) (BrandKit, error)
+	UpsertDailyMetric(ctx context.Context, arg UpsertDailyMetricParams) (CampaignMetricsDaily, error)
 	UpsertSEOKeyword(ctx context.Context, arg UpsertSEOKeywordParams) (SeoKeyword, error)
 	UpsertSocialAccount(ctx context.Context, arg UpsertSocialAccountParams) (SocialAccount, error)
 	UpsertWhatsAppAutoReply(ctx context.Context, arg UpsertWhatsAppAutoReplyParams) (WhatsappAutoReply, error)

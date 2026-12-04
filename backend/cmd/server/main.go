@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
+	"github.com/manubodhi/digital-marketing-assistant/backend/internal/analytics"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/auth"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/brandkit"
 	"github.com/manubodhi/digital-marketing-assistant/backend/internal/campaigns"
@@ -143,6 +144,11 @@ func main() {
 	seoService := seo.NewService(seoRepo, brandKitRepo, aiGenerator)
 	seoHandler := seo.NewHandler(seoService)
 
+	analyticsRepo := analytics.NewRepository(pool)
+	analyticsService := analytics.NewService(analyticsRepo)
+	analyticsHandler := analytics.NewHandler(analyticsService)
+	go analyticsService.StartWorker(workerCtx, 5*time.Minute)
+
 	// 5. HTTP Router
 	r := chi.NewRouter()
 
@@ -252,6 +258,8 @@ func main() {
 					r.Get("/seo/keywords", seoHandler.ListKeywords)
 					r.Get("/seo/articles", seoHandler.ListArticles)
 					r.Get("/seo/articles/{articleId}", seoHandler.GetArticle)
+					r.Get("/analytics/overview", analyticsHandler.GetOverview)
+					r.Get("/analytics/export", analyticsHandler.ExportCSV)
 
 					r.Group(func(r chi.Router) {
 						r.Use(middleware.RequireRoles("owner", "admin"))
@@ -279,6 +287,9 @@ func main() {
 						r.Post("/seo/articles/generate", seoHandler.GenerateArticle)
 						r.Put("/seo/articles/{articleId}", seoHandler.UpdateArticle)
 						r.Delete("/seo/articles/{articleId}", seoHandler.DeleteArticle)
+						r.Post("/analytics/sync", analyticsHandler.Sync)
+						r.Post("/analytics/recommendations/{recommendationId}/approve", analyticsHandler.ApproveRecommendation)
+						r.Post("/analytics/recommendations/{recommendationId}/dismiss", analyticsHandler.DismissRecommendation)
 						r.Get("/invitations", workspaceHandler.ListInvitations)
 						r.Post("/invitations", workspaceHandler.CreateInvitation)
 						r.Delete("/invitations/{invitationId}", workspaceHandler.RevokeInvitation)

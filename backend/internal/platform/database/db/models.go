@@ -8,6 +8,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AiRecommendation struct {
+	ID              pgtype.UUID        `json:"id"`
+	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
+	CampaignID      pgtype.UUID        `json:"campaign_id"`
+	Category        string             `json:"category"`
+	Severity        string             `json:"severity"`
+	Title           string             `json:"title"`
+	Rationale       string             `json:"rationale"`
+	SuggestedAction string             `json:"suggested_action"`
+	AutoApplyRule   string             `json:"auto_apply_rule"`
+	Status          string             `json:"status"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	ResolvedAt      pgtype.Timestamptz `json:"resolved_at"`
+}
+
 type AuthVerificationToken struct {
 	ID         pgtype.UUID        `json:"id"`
 	UserID     pgtype.UUID        `json:"user_id"`
@@ -46,6 +61,22 @@ type Campaign struct {
 	CreativeID         pgtype.UUID        `json:"creative_id"`
 	SocialAccountID    pgtype.UUID        `json:"social_account_id"`
 	Targeting          []byte             `json:"targeting"`
+}
+
+type CampaignMetricsDaily struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	CampaignID  pgtype.UUID        `json:"campaign_id"`
+	Channel     string             `json:"channel"`
+	MetricDate  pgtype.Date        `json:"metric_date"`
+	Spend       float64            `json:"spend"`
+	Impressions int64              `json:"impressions"`
+	Clicks      int64              `json:"clicks"`
+	LeadsCount  int64              `json:"leads_count"`
+	Conversions int64              `json:"conversions"`
+	Revenue     float64            `json:"revenue"`
+	Engagement  int64              `json:"engagement"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
 type Creative struct {
